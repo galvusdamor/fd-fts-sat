@@ -77,6 +77,10 @@ def main():
     invalid = []
     def add(seq_steps, source, sequential):
         steps = [[l] for l in seq_steps] if sequential else seq_steps
+        if any(not 0 <= l < fts.L for s in steps for l in s):
+            # another numbering (e.g. a -ntr run): the replay would take unknown ids for no-ops
+            invalid.append(dict(source, reason="label out of range", length=sum(len(s) for s in steps)))
+            return
         seq, budget_hit = rp.serialise(steps, a.budget)
         if seq is None:
             invalid.append(dict(source, reason="search budget" if budget_hit else "replay fails",
