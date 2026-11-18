@@ -1,5 +1,6 @@
 #include "lazy_search.h"
 
+#include "../globals.h"
 #include "../heuristic.h"
 #include "../open_list_factory.h"
 #include "../option_parser.h"
@@ -212,6 +213,20 @@ SearchStatus LazySearch::step() {
                 node.open(parent_node, current_operator, current_operator_cost);
             }
             node.close();
+            if (!heuristics.empty()) {
+                int h = current_eval_context.get_heuristic_value_or_infinity(heuristics[0]);
+                if (h != EvaluationResult::INFTY && (frontier_h < 0 || h < frontier_h))
+                    frontier_plateau.clear();
+                if (h != EvaluationResult::INFTY && (frontier_h < 0 || h <= frontier_h) &&
+                    frontier_plateau.size() < frontier_cap)
+                    frontier_plateau.push_back(current_state.get_id());
+                if (h != EvaluationResult::INFTY &&
+                    (frontier_h < 0 || h < frontier_h || (h == frontier_h && current_g > frontier_g))) {
+                    frontier_h = h;
+                    frontier_g = current_g;
+                    frontier_state_id = current_state.get_id();
+                }
+            }
             if (check_goal_and_set_plan(current_state))
                 return SOLVED;
             if (search_progress.check_progress(current_eval_context)) {
@@ -229,6 +244,23 @@ SearchStatus LazySearch::step() {
         }
     }
     return fetch_next_state();
+}
+
+bool LazySearch::get_frontier_plan(Plan &plan, int &h, int &g) const {
+    if (frontier_state_id == StateID::no_state)
+        return false;
+    search_space.trace_path(state_registry.lookup_state(frontier_state_id), plan);
+    h = frontier_h;
+    g = frontier_g;
+    return true;
+}
+
+int LazySearch::get_frontier_plateau(std::vector<Plan> &plans) const {
+    for (StateID id : frontier_plateau) {
+        plans.emplace_back(g_main_task.get());
+        search_space.trace_path(state_registry.lookup_state(id), plans.back());
+    }
+    return frontier_h;
 }
 
 void LazySearch::reward_progress() {

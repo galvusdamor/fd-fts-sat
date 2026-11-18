@@ -201,6 +201,9 @@ namespace label_order_finder {
         // ties between independent components: 0 CHAIN (chain index, then position: chains
         // stay contiguous), 1 POSITION (relative position within the chain: chains interleave)
         int chain_tiebreak;
+        int chain_order;          // 0 NONE, 1 AGENDA (reasonable goal orderings)
+        long agenda_max_states;
+        double agenda_time_limit;
         int chain_edges;      // 0 BASE, 1 DEPENDENCE, 2 INTERACTION
         int chain_schedule;   // 0 CHAIN, 1 INTERACTION (A), 2 SIMULATE (B)
         int dep_weight;

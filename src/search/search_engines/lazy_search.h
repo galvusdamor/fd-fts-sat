@@ -41,9 +41,20 @@ protected:
     int current_g;
     int current_real_g;
     EvaluationContext current_eval_context;
+    // the evaluated node with the lowest h of the first heuristic (ties: larger g)
+    StateID frontier_state_id = StateID::no_state;
+    int frontier_h = -1;
+    int frontier_g = -1;
+    // every evaluated node with h == frontier_h (the plateau), at most frontier_cap
+    std::vector<StateID> frontier_plateau;
+    static const size_t frontier_cap = 1000;
 
     virtual void initialize() override;
     virtual SearchStatus step() override;
+public:
+    virtual bool get_frontier_plan(Plan &plan, int &h, int &g) const override;
+    virtual int get_frontier_plateau(std::vector<Plan> &plans) const override;
+protected:
 
     void generate_successors();
     SearchStatus fetch_next_state();

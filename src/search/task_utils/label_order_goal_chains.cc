@@ -8,6 +8,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <unordered_set>
 #include <memory>
 #include <numeric>
 #include <set>
@@ -648,6 +649,9 @@ namespace label_order_finder {
           pair_uncovered(opts.get<bool>("pair_uncovered")),
           report_flaws(opts.get<bool>("report_flaws")),
           chain_tiebreak(opts.get_enum("chain_tiebreak")),
+          chain_order(opts.get_enum("chain_order")),
+          agenda_max_states(opts.get<int>("agenda_max_states")),
+          agenda_time_limit(opts.get<double>("agenda_time_limit")),
           chain_edges(opts.get_enum("chain_edges")),
           chain_schedule(opts.get_enum("chain_schedule")),
           dep_weight(opts.get<int>("dep_weight")),
@@ -1806,8 +1810,9 @@ namespace label_order_finder {
         };
 
         // ---- chains: goal chains, each preceded by its subgoal chains ----
-        struct Chain { vector<vector<int>> alternatives; int selected = 0; };
+        struct Chain { vector<vector<int>> alternatives; int selected = 0; int goal_a = -1, goal_b = -1; };
         vector<Chain> chains;
+        int current_goal = -1;
         int goal_factors = 0, subgoal_chains = 0;
         set<pair<int, vector<int>>> subgoals_seen;
         // chains for the subgoals of `plan` (computed on factor set `used`),
@@ -1829,7 +1834,7 @@ namespace label_order_finder {
                     vector<vector<int>> sp; vector<int> su;
                     if (!solve({f}, ok, false, sp, su, ancestor_depth, true) || sp[0].empty()) continue;
                     add_subgoals(sp[0], su, depth + 1);
-                    chains.push_back({sp, 0});
+                    chains.push_back({sp, 0, current_goal, -1});
                     subgoal_chains++;
                 }
         };
@@ -1941,8 +1946,9 @@ namespace label_order_finder {
                 for (auto [pos, f] : flaws) cout << " " << f << "@" << pos;
                 cout << endl;
             }
+            current_goal = g;
             add_subgoals(plans[0], used, 0);
-            chains.push_back({plans, 0});
+            chains.push_back({plans, 0, g, -1});
         }
         /*
           Pair chains: a joint abstract plan for two goal factors shows how
@@ -1974,11 +1980,155 @@ namespace label_order_finder {
                     vector<vector<int>> plans; vector<int> used;
                     if (!solve({goals[min<int>(i, j)], goals[max<int>(i, j)]}, {}, true, plans, used, ancestor_depth, true) || plans[0].empty())
                         continue;
-                    chains.push_back({plans, 0});
+                    chains.push_back({plans, 0, goals[i], goals[j]});
                     pair_chains++;
                 }
             }
         }
+        /*
+          chain_order=AGENDA (Koehler & Hoffmann's reasonable goal orderings): for goal factors A and
+          B, in the product of the two factors, if B's goal cannot be reached from the reachable
+          states where A holds without leaving A's goal states, B goes first. Levels: longest path
+          over the components of that relation; chains are stably sorted by the level of their goal
+          (pair chains: the smaller one), which only changes the tie-break between independent
+          components of the merge.
+        */
+        int agenda_edges = 0, agenda_levels = 0, agenda_skipped = 0;
+        if (chain_order == 1) {
+            vector<int> goals;
+            for (int g = 0; g < num_factors; g++) if (task.get_ts(g).is_goal_relevant()) goals.push_back(g);
+            const int G = goals.size();
+            vector<vector<int>> before(G);              // before[a]: goals that must come before goal a
+            // causal parents: factors on which a label moving f has a precondition, strongest first
+            vector<vector<int>> parents(num_factors);
+            auto parents_of = [&](int f) -> const vector<int> & {
+                if (!parents[f].empty() || f < 0) return parents[f];
+                map<int, int> strength;
+                const TransitionSystem &ts = task.get_ts(f);
+                for (int l = 0; l < num_labels; l++) {
+                    if (ts.isIrrelevantLabel(l)) continue;
+                    bool moves = false;
+                    for (const auto &t : ts.get_transitions_with_label(l)) if (t.src != t.target) { moves = true; break; }
+                    if (!moves) continue;
+                    for (int g : pre_factors[l]) if (g != f) strength[g]++;
+                }
+                vector<pair<int, int>> v;
+                for (auto [g, n] : strength) v.push_back({-n, g});
+                sort(v.begin(), v.end());
+                for (auto [n, g] : v) parents[f].push_back(g);
+                if (parents[f].empty()) parents[f].push_back(-1);   // marker: computed, none
+                return parents[f];
+            };
+            const auto agenda_start = chrono::steady_clock::now();
+            auto agenda_over = [&]() {
+                return agenda_time_limit >= 0 &&
+                    chrono::duration<double>(chrono::steady_clock::now() - agenda_start).count() > agenda_time_limit;
+            };
+            for (int ia = 0; ia < G && !agenda_over(); ia++) {
+                for (int ib = 0; ib < G && !agenda_over(); ib++) {
+                    if (ia == ib) continue;
+                    const int fa = goals[ia], fb = goals[ib];
+                    // the factors: A, B and their parents (shared ones first), within the size limit
+                    set<int> pa(parents_of(fa).begin(), parents_of(fa).end()), pb(parents_of(fb).begin(), parents_of(fb).end());
+                    pa.erase(-1); pb.erase(-1);
+                    vector<int> shared, rest;
+                    for (int g : parents_of(fa)) if (g >= 0 && pb.count(g)) shared.push_back(g);
+                    if (shared.empty() && !pa.count(fb) && !pb.count(fa)) continue;   // no interaction
+                    for (int g : parents_of(fa)) if (g >= 0 && !pb.count(g)) rest.push_back(g);
+                    for (int g : parents_of(fb)) if (g >= 0 && !pa.count(g)) rest.push_back(g);
+                    vector<int> fs{fa, fb};
+                    long size = (long)task.get_ts(fa).get_size() * task.get_ts(fb).get_size();
+                    if (size > agenda_max_states) { agenda_skipped++; continue; }
+                    for (int g : shared) if (g != fa && g != fb && size * task.get_ts(g).get_size() <= agenda_max_states) { fs.push_back(g); size *= task.get_ts(g).get_size(); }
+                    for (int g : rest) if (g != fa && g != fb && find(fs.begin(), fs.end(), g) == fs.end() && size * task.get_ts(g).get_size() <= agenda_max_states) { fs.push_back(g); size *= task.get_ts(g).get_size(); }
+                    const int K = fs.size();
+                    vector<long> radix(K, 1);
+                    for (int k = 1; k < K; k++) radix[k] = radix[k - 1] * task.get_ts(fs[k - 1]).get_size();
+                    // per label: per factor a source -> targets table (empty table = not relevant)
+                    vector<int> labs;
+                    vector<vector<vector<vector<int>>>> tab;     // [label idx][factor k][src] -> targets
+                    for (int l = 0; l < num_labels; l++) {
+                        bool rel = false;
+                        for (int f : fs) if (!task.get_ts(f).isIrrelevantLabel(l)) { rel = true; break; }
+                        if (!rel) continue;
+                        labs.push_back(l);
+                        tab.emplace_back(K);
+                        for (int k = 0; k < K; k++) {
+                            const TransitionSystem &ts = task.get_ts(fs[k]);
+                            if (ts.isIrrelevantLabel(l)) continue;
+                            tab.back()[k].assign(ts.get_size(), {});
+                            for (const auto &t : ts.get_transitions_with_label(l)) tab.back()[k][t.src].push_back(t.target);
+                        }
+                    }
+                    auto decode = [&](long code, vector<int> &st) {
+                        for (int k = K - 1; k >= 0; k--) { st[k] = code / radix[k]; code %= radix[k]; }
+                    };
+                    vector<int> st(K), nst(K);
+                    auto expand = [&](long code, auto &&visit) {
+                        decode(code, st);
+                        for (size_t li = 0; li < labs.size(); li++) {
+                            // enumerate all target combinations (nondeterministic labels)
+                            vector<const vector<int> *> opts(K, nullptr);
+                            bool ok = true;
+                            for (int k = 0; k < K && ok; k++)
+                                if (!tab[li][k].empty()) { opts[k] = &tab[li][k][st[k]]; if (opts[k]->empty()) ok = false; }
+                            if (!ok) continue;
+                            function<void(int, long)> rec = [&](int k, long c) {
+                                if (k == K) { visit(c); return; }
+                                if (!opts[k]) rec(k + 1, c + st[k] * radix[k]);
+                                else for (int x : *opts[k]) rec(k + 1, c + x * radix[k]);
+                            };
+                            rec(0, 0);
+                        }
+                    };
+                    const TransitionSystem &A = task.get_ts(fa), &B = task.get_ts(fb);
+                    long init = 0;
+                    for (int k = 0; k < K; k++) init += task.get_ts(fs[k]).get_init_state() * radix[k];
+                    unordered_set<long> seen{init};
+                    vector<long> q{init};
+                    for (size_t i = 0; i < q.size() && (long)q.size() <= agenda_max_states; i++)
+                        expand(q[i], [&](long c) { if (seen.insert(c).second) q.push_back(c); });
+                    if ((long)q.size() > agenda_max_states) { agenda_skipped++; continue; }
+                    vector<long> r;
+                    unordered_set<long> seen2;
+                    for (long c : q) { decode(c, st); if (A.is_goal_state(st[0])) { r.push_back(c); seen2.insert(c); } }
+                    if (r.empty()) continue;
+                    bool reaches = false;
+                    for (size_t i = 0; i < r.size() && !reaches; i++) {
+                        decode(r[i], st);
+                        if (B.is_goal_state(st[1])) { reaches = true; break; }
+                        expand(r[i], [&](long c) {
+                            decode(c, nst);
+                            if (A.is_goal_state(nst[0]) && seen2.insert(c).second) r.push_back(c);
+                        });
+                    }
+                    if (!reaches) { before[ia].push_back(ib); agenda_edges++; }
+                }
+            }
+            // levels: longest path over the condensation (members of a cycle share a level)
+            vector<int> level(G, 0);
+            for (int round = 0; round < G; round++) {
+                bool changed = false;
+                for (int a = 0; a < G; a++)
+                    for (int b : before[a])
+                        if (level[a] < level[b] + 1 && level[b] + 1 <= G) {
+                            // stop growing inside cycles: a level never exceeds G
+                            level[a] = level[b] + 1; changed = true;
+                        }
+                if (!changed) break;
+            }
+            map<int, int> level_of;
+            for (int i = 0; i < G; i++) { level_of[goals[i]] = level[i]; agenda_levels = max(agenda_levels, level[i] + 1); }
+            auto key = [&](const Chain &c) {
+                int k = c.goal_a >= 0 ? level_of[c.goal_a] : 0;
+                if (c.goal_b >= 0) k = min(k, level_of[c.goal_b]);
+                return k;
+            };
+            stable_sort(chains.begin(), chains.end(), [&](const Chain &x, const Chain &y) { return key(x) < key(y); });
+        }
+        if (chain_order == 1)
+            cout << "GOALCHAINS agenda edges " << agenda_edges << " levels " << agenda_levels
+                 << " skipped_pairs " << agenda_skipped << endl;
         // global chains first: the tie-break between independent components prefers them
         if (!global_chains.empty()) {
             vector<Chain> with_global;
@@ -2309,6 +2459,20 @@ namespace label_order_finder {
             "no chain mentions (starting from the relaxed-layer insertion)"};
         parser.add_enum_option("pair_scope", pair_scopes,
             "with pair_source: where the state-induced pairs are used", "ALL", pair_scopes_doc);
+        vector<string> chain_orders {"NONE", "AGENDA"};
+        vector<string> chain_orders_doc {
+            "chains in construction order (goal factor index)",
+            "chains sorted by the goal agenda: B before A if, in the product of the two goal "
+            "factors, B's goal cannot be reached without leaving A's goal once A holds "
+            "(reasonable orderings, Koehler & Hoffmann 2000); only the tie-break changes"};
+        parser.add_enum_option("chain_order", chain_orders,
+            "order of the chains before merging (the tie-break between independent components)",
+            "NONE", chain_orders_doc);
+        parser.add_option<int>("agenda_max_states",
+            "with chain_order=AGENDA: size limit of a goal pair's product (with its causal parents); "
+            "larger pairs are not compared", "100000");
+        parser.add_option<double>("agenda_time_limit",
+            "with chain_order=AGENDA: seconds for all pair comparisons; -1 = unlimited", "30");
         vector<string> tiebreaks {"CHAIN", "POSITION"};
         vector<string> tiebreaks_doc {"chain index, then position: chains stay contiguous",
                                       "relative position within the chain: chains interleave"};

@@ -62,6 +62,11 @@ public:
 
     virtual void print_statistics() const;
     bool found_solution() const;
+    // the path to the most promising node seen, for a search stopped by its time limit
+    // (written next to --internal-fts-plan-file as label-order evidence); false if none
+    virtual bool get_frontier_plan(Plan &, int &h, int &g) const { (void)h; (void)g; return false; }
+    // all paths to nodes with the lowest h (the plateau); returns that h, -1 if none
+    virtual int get_frontier_plateau(std::vector<Plan> &) const { return -1; }
     SearchStatus get_status() const;
     const Plan &get_plan() const;
     void search();

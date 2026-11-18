@@ -117,6 +117,33 @@ int main(int argc, const char **argv) {
     engine->print_statistics();
     cout << "Search time: " << search_timer << endl;
 
+    if (!engine->found_solution() && !g_fts_plan_filename.empty()) {
+        Plan frontier(g_main_task.get());
+        int h = -1, g = -1;
+        if (engine->get_frontier_plan(frontier, h, g)) {
+            string fn = g_fts_plan_filename + ".frontier";
+            ofstream out(fn);
+            out << "; frontier plan: " << frontier.get_labels().size() << " labels, h " << h
+                << " g " << g << ", task has " << g_main_task->get_num_labels() << " labels" << endl;
+            for (int label : frontier.get_labels())
+                out << label << endl;
+            cout << "FTS frontier plan (h=" << h << ", " << frontier.get_labels().size()
+                 << " labels) written to " << fn << endl;
+        }
+        vector<Plan> plateau;
+        int ph = engine->get_frontier_plateau(plateau);
+        if (ph >= 0 && !plateau.empty()) {
+            string fn = g_fts_plan_filename + ".plateau";
+            ofstream out(fn);
+            out << "; frontier plateau: " << plateau.size() << " paths, h " << ph << endl;
+            for (const Plan &p : plateau) {
+                out << "; path " << p.get_labels().size() << endl;
+                for (int label : p.get_labels())
+                    out << label << endl;
+            }
+            cout << "FTS frontier plateau (" << plateau.size() << " paths) written to " << fn << endl;
+        }
+    }
     if (engine->found_solution()) {
         Plan plan = engine->get_plan();
 
