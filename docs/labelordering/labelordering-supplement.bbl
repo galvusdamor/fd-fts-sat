@@ -1,0 +1,63 @@
+\begin{thebibliography}{10}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[{Balyo(2013)}]{balyo-ictai2013}
+Balyo, T. 2013.
+\newblock Relaxing the Relaxed Exist-Step Parallel Planning Semantics.
+\newblock In \emph{Proceedings of the 25th IEEE International Conference on
+  Tools with Artificial Intelligence (ICTAI 2013)}, 865--871.
+
+\bibitem[{Cooper, Harvey, and Kennedy(2001)}]{cooper-et-al-2001}
+Cooper, K.~D.; Harvey, T.~J.; and Kennedy, K. 2001.
+\newblock A Simple, Fast Dominance Algorithm.
+\newblock Technical report, Rice University.
+
+\bibitem[{Dr{\"a}ger, Finkbeiner, and Podelski(2009)}]{drager-et-al-stt2009}
+Dr{\"a}ger, K.; Finkbeiner, B.; and Podelski, A. 2009.
+\newblock Directed Model Checking with Distance-Preserving Abstractions.
+\newblock \emph{International Journal on Software Tools for Technology
+  Transfer}, 11(1): 27--37.
+
+\bibitem[{Fox et~al.(2006)Fox, Gerevini, Long, and
+  Serina}]{fox-et-al-icaps2006}
+Fox, M.; Gerevini, A.; Long, D.; and Serina, I. 2006.
+\newblock Plan Stability: Replanning versus Plan Repair.
+\newblock In \emph{Proceedings of the Sixteenth International Conference on
+  Automated Planning and Scheduling (ICAPS 2006)}, 212--221.
+
+\bibitem[{Hoffmann and Nebel(2001)}]{hoffmann-nebel-jair2001}
+Hoffmann, J.; and Nebel, B. 2001.
+\newblock The {FF} Planning System: Fast Plan Generation Through Heuristic
+  Search.
+\newblock \emph{Journal of Artificial Intelligence Research}, 14: 253--302.
+
+\bibitem[{Hoffmann, Porteous, and Sebastia(2004)}]{hoffmann-et-al-jair2004}
+Hoffmann, J.; Porteous, J.; and Sebastia, L. 2004.
+\newblock Ordered Landmarks in Planning.
+\newblock \emph{Journal of Artificial Intelligence Research}, 22: 215--278.
+
+\bibitem[{Richter, Helmert, and Westphal(2008)}]{richter-et-al-aaai2008}
+Richter, S.; Helmert, M.; and Westphal, M. 2008.
+\newblock Landmarks Revisited.
+\newblock In \emph{Proceedings of the Twenty-Third AAAI Conference on
+  Artificial Intelligence (AAAI 2008)}, 975--982.
+
+\bibitem[{Rintanen, Heljanko, and Niemel{\"a}(2006)}]{rintanen-et-al-aij2006}
+Rintanen, J.; Heljanko, K.; and Niemel{\"a}, I. 2006.
+\newblock Planning as Satisfiability: Parallel Plans and Algorithms for Plan
+  Search.
+\newblock \emph{Artificial Intelligence}, 170(12--13): 1031--1080.
+
+\bibitem[{Seipp and Helmert(2018)}]{seipp-helmert-jair2018}
+Seipp, J.; and Helmert, M. 2018.
+\newblock Counterexample-Guided {C}artesian Abstraction Refinement for
+  Classical Planning.
+\newblock \emph{Journal of Artificial Intelligence Research}, 62: 535--577.
+
+\bibitem[{Sievers, Wehrle, and Helmert(2014)}]{sievers-et-al-aaai2014}
+Sievers, S.; Wehrle, M.; and Helmert, M. 2014.
+\newblock Generalized Label Reduction for Merge-and-Shrink Heuristics.
+\newblock In \emph{Proceedings of the Twenty-Eighth AAAI Conference on
+  Artificial Intelligence (AAAI 2014)}, 2358--2366.
+
+\end{thebibliography}

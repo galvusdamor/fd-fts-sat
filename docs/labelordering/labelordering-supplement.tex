@@ -1,0 +1,458 @@
+\documentclass[letterpaper]{article} % DO NOT CHANGE THIS
+\usepackage[submission]{aaai2027}  % DO NOT CHANGE THIS
+\usepackage[hyphens]{url}  % DO NOT CHANGE THIS
+\usepackage{graphicx} % DO NOT CHANGE THIS
+\urlstyle{rm} % DO NOT CHANGE THIS
+\def\UrlFont{\rm}  % DO NOT CHANGE THIS
+\usepackage{natbib}  % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\usepackage{caption} % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\frenchspacing  % DO NOT CHANGE THIS
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\pdfinfo{
+/TemplateVersion (2027.1)
+}
+\setcounter{secnumdepth}{2}
+
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\Lab}{\mathcal{L}}
+\newcommand{\W}{W}
+\newcommand{\brk}{\mathrm{br}}
+\newcommand{\hor}{\mathrm{H}}
+\newcommand{\app}{\mathit{app}}
+\newcommand{\src}{\mathit{src}}
+\newcommand{\tgt}{\mathit{tgt}}
+\newcommand{\slp}{\mathit{sl}}
+\newcommand{\pre}{\mathit{pre}}
+\newcommand{\rel}{\mathit{rel}}
+\newcommand{\cost}{\mathit{cost}}
+\newcommand{\dist}{\mathit{dist}}
+\newcommand{\before}{\beta}
+\newcommand{\eq}{\mathit{eq}}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{assumption}{Assumption}
+\newenvironment{proof}{\noindent\textit{Proof.}\ }{\hfill$\square$\par\smallskip}
+
+\title{Label Orders for Step-Based Planning on Factored Transition Systems\\ Supplementary Material}
+\author{Anonymous Submission}
+\affiliations{}
+\begin{document}
+\maketitle
+
+This supplement gives the exact definitions that the paper summarises, and the variants that did not improve on GC2D.
+Notation follows the paper.
+
+\section{Omitted Proofs}
+
+The deordering $D_\pi$ of a plan $\pi = \ell_1\dots\ell_n$: $i$ precedes $j > i$ if (a)~$\ell_i$ and $\ell_j$ both move a
+factor $f$ and no occurrence between them moves $f$; or (b)~one of them moves $f$, the other has a precondition on $f$ and
+does not move it, and no occurrence between them moves $f$; or (c)~$\ell_i = \ell_j$; closed transitively.
+
+\begin{lemma}
+$D_\pi$ is a deordering of $\pi$.
+\end{lemma}
+\begin{proof}
+Let $\omega$ be a linearisation, $f$ a factor and $q^f$ the path of $\pi$ in $f$. The occurrences that move $f$
+form a chain of $D_\pi$ by (a), so $\omega$ contains them in the order of $\pi$. Between two consecutive movers,
+and before the first and after the last one, $q^f$ is constant, say $q$. By (b), every occurrence that has a
+precondition on $f$ and lies between two consecutive movers in $\pi$ stays between them in $\omega$, and it uses
+a self-loop at $q$ in $\pi$. Every other occurrence is irrelevant in $f$ and has a self-loop at every state.
+Hence $\omega$ has a path in $f$ ending in $q^f_n \in S^\star_f$, and since validity decomposes, $\omega$ is a
+plan.
+\end{proof}
+
+\begin{proposition}
+Let $D$ be a deordering of $\pi$. A \emph{sweep} under $\prec$ visits the labels in increasing $\prec$ order
+and, for each label, fires its earliest unfired occurrence if all $D$-predecessors of that occurrence are
+fired. Repeating sweeps until all occurrences are fired takes exactly $\hor^D_\prec(\pi)$ sweeps.
+\end{proposition}
+\begin{proof}
+Each sweep fires distinct labels in increasing order, each after its predecessors, so the sweeps form a
+linearisation of $D$ executable in as many steps as there are sweeps. Each sweep fires at least one
+occurrence, since a $D$-minimal unfired occurrence is the earliest unfired occurrence of its label (as $D$
+orders the occurrences of a label) and is ready. So the number of sweeps is at least $\hor^D_\prec(\pi)$.
+Conversely, let $S_1, \dots, S_H$ be the sets of occurrences in the steps of an optimal linearisation and $G_m$
+the set fired by the first $m$ sweeps. We show $S_1 \cup \dots \cup S_m \subseteq G_m$ by induction on $m$. Let
+$o_1, \dots, o_r$ be the occurrences of $S_m$ in step order; their labels increase in $\prec$, and the
+predecessors of $o_j$ lie in $S_1 \cup\dots\cup S_{m-1} \cup \{o_1,\dots,o_{j-1}\}$. When sweep $m$ visits the
+label of $o_j$, all of these are fired: those in earlier steps by induction on $m$, the others by induction on
+$j$, since their labels are visited earlier in the sweep. If $o_j$ is not yet fired, every earlier occurrence
+of its label is a predecessor and fired, so $o_j$ is the earliest unfired occurrence of its label and is fired.
+Hence $G_H$ contains all occurrences.
+\end{proof}
+
+\paragraph{Proof of the proposition on monotone FTS.} 
+Let $\omega$ be the labels with $\lambda(\ell) < \infty$ in $\prec_\lambda$ order, and execute it choosing the transition
+$(0,1)$ wherever a label has one. Pass $i$ of the analysis visits only labels with $\lambda < i$ or $= i$, so when $\ell$
+is executed, every factor whose state $1$ was reached before pass $\lambda(\ell)$ has value $1$ (values never drop);
+hence the preconditions of $\ell$, which are $1$-values reached before its pass, hold, and $\ell$ is applicable. The
+final state has value $1$ in every factor whose state $1$ the analysis reaches; as the analysis over-approximates
+reachability and $\Theta$ is solvable, this includes all goal factors. So $\omega$ is a plan with distinct labels,
+increasing in $\prec_\lambda$, i.e.\ one step.
+
+
+\section{Proof of the Guarantees Theorem}
+
+For a goal factor $g$ let $\hat X_g$ be $g$ with all its causal ancestors. $\Theta$ is
+\emph{goal-decomposable} if the sets $\hat X_g$ of different goal factors are disjoint and no label moves factors of two
+of them, i.e.\ if it is a disjoint union of independent subtasks plus non-goal factors on which no goal factor depends.
+For the chain $c^g$ of a goal factor $g$, let $X_g$ be the factor set it was finally computed for (after
+shrinking or the depth-1 fallback) and $h_g = \min_\prec \hor^*_\prec(\Theta|_{X_g})$; $c^g$ is \emph{step-optimal} if $1 + \min_\prec \brk_\prec(c^g) = h_g$ (both $0$ for an empty
+chain). A chain without repeated labels is step-optimal, since both sides are~$1$.
+
+\begin{theorem}
+(1)~If $\Theta$ is goal-decomposable, then $\hor^*_\prec(\Theta) = \max_g \hor^*_\prec(\Theta|_{\hat X_g})$ for every order
+$\prec$, and $\min_\prec \hor^*_\prec(\Theta) = \max_g \min_\prec \hor^*_\prec(\Theta|_{\hat X_g})$.
+(2)~If, in addition, the goal-chain generator uses $d$ at least the causal depth, bounds $N$, $B$ that drop no ancestor and
+skip no chain, and optimal MaxSAT, its order satisfies $\hor^*_\prec(\Theta) \leq \max_g (1 + \min_{\prec'}
+\brk_{\prec'}(c^g))$, with $0$ for an empty chain; if all chains are step-optimal, $\prec$ is an optimal order.
+(3)~Let the goal-chain generator use $p = 0$, any depth and bounds, and optimal MaxSAT; let every goal factor not
+satisfied initially have a chain, and let $m$ be the number of non-empty chains. If these chains, concatenated in some
+order, form a plan of $\Theta$, then $\hor^*_\prec(\Theta) \leq m + \min_{\prec'} \sum_g \brk_{\prec'}(c^g)$. If the chains
+have pairwise disjoint label sets, the key separates the chains (all keys of one chain below all keys of the next; $\kappa_{GC}$ does
+this, in goal-factor index order), their concatenation in this \emph{key order} is a plan, and the placement rule preserves the relative order of $V_C$
+(append, layer insertion), then $\hor^*_\prec(\Theta) \leq 1 + \sum_g \min_{\prec'} \brk_{\prec'}(c^g)$.
+(4)~If in~(3) the chains have pairwise disjoint label sets and are step-optimal, then $\hor^*_\prec(\Theta) \leq \sum_g h_g
+\leq m \cdot \min_{\prec'} \hor^*_{\prec'}(\Theta)$; if moreover the conditions of the second bound of~(3) hold
+and $m \geq 1$, then $\hor^*_\prec(\Theta) \leq 1 + \sum_g (h_g - 1)$, which is optimal if no chain repeats a label.
+\end{theorem}
+\begin{proof}
+A label that moves a factor of $\hat X_g$ has preconditions only inside $\hat X_g$ (closure); under goal-decomposability
+it moves no factor of another $\hat X_{g'}$ and is therefore irrelevant there, and it has a transition from every state
+of every factor outside all $\hat X_{g'}$, none of which is a goal factor.
+
+(1)~$\geq$ is the abstraction proposition of the paper. For $\leq$, take for every $g$ a plan $\pi_g$ of $\Theta|_{\hat X_g}$
+executable in $H_g = \hor^*_\prec(\Theta|_{\hat X_g})$ steps, and drop its labels that move no factor of $\hat X_g$ (they
+self-loop there); the label sets of the $\pi_g$ are now disjoint. Let step $t$ of a combined sequence consist of the
+labels of step $t$ of all $\pi_g$, sorted by $\prec$. Every step is increasing, and by the first paragraph the combined
+sequence acts on the factors of $\hat X_g$ like $\pi_g$ and has a path in every other factor, so it is a plan of $\Theta$
+in $\max_g H_g$ steps. Since $\hor^*_\prec(\Theta|_{\hat X_g})$ depends only on the order of the (disjoint) labels moving
+factors of $\hat X_g$, per-goal optimal orders can be combined into one order, which gives the second equation.
+
+(2)~The sets $A_d(\{g\})$ of different goal factors are disjoint, so no pair chains are formed, and by the assumptions
+$X_g = \hat X_g$ and $c^g$ is a plan of $\Theta|_{\hat X_g}$; thus $\hor^*_\prec(\Theta|_{\hat X_g}) \leq 1 +
+\brk_\prec(c^g)$. The chains have disjoint label sets, so the WLO cost splits into independent per-chain costs, and the
+optimal order is sequence-optimal for every chain (the objective equation of the paper). Apply~(1). If all chains are
+step-optimal, the bound equals $\max_g h_g = \max_g \min_\prec \hor^*_\prec(\Theta|_{\hat X_g})$, which is optimal
+by~(1).
+
+(3)~Let $\omega$ be the concatenation. Its breaks are those inside the chains plus at most one per junction, so
+$\hor^*_\prec(\Theta) \leq 1 + \brk_\prec(\omega) \leq m + \sum_g \brk_\prec(c^g)$. With $p = 0$ the evidence consists of
+exactly the goal chains with weight $1$, so by the objective equation of the paper the generator's order minimises
+$\sum_g \brk_\prec(c^g)$. For the second bound, number the chains in key order; $G_\W$ has no arc between different chains.
+The key gives every label of chain $j$ a smaller key than every label of chain $j' > j$ (for $\kappa_{GC}$, positions are
+at most $M$), and while chain $j$ has unplaced components, one of them is ready, since its predecessors lie in chain $j$.
+Kahn's algorithm therefore places all labels of chain $j$ before those of chain $j+1$; the placement rule preserves this,
+so no junction of $\omega$ in key order is a break, and $\hor^*_\prec(\Theta) \leq 1 + \sum_g \brk_\prec(c^g)$; with disjoint label
+sets the generator's order minimises every $\brk_\prec(c^g)$ separately.
+
+(4)~With disjoint label sets the minimum of the sum is the sum of the minima, so by~(3) and step-optimality
+$\hor^*_\prec(\Theta) \leq \sum_g (1 + \min_{\prec'} \brk_{\prec'}(c^g)) = \sum_g h_g$. By
+the abstraction proposition of the paper, $h_g \leq \min_{\prec'} \hor^*_{\prec'}(\Theta)$ for every $g$, and the sum has $m$
+non-zero terms. The second bound follows from the second bound of~(3) in the same way; without repeated labels every
+$h_g = 1$, so $\hor^*_\prec(\Theta) \leq 1$, which is optimal as $m \geq 1$ means the initial state is not a goal state.
+\end{proof}
+
+\section{Proofs of the Separation Proposition and of Theorem 4}
+
+We restate the separation proposition (Proposition~4 of the paper) and Theorem~4 of the paper; the numbering below is
+that of this supplement.
+
+\begin{proposition}
+For every $n \geq 1$ there is an FTS with $n+1$ factors, a goal factor $g$ with causal-graph predecessor $h_1$, and two
+orders $\prec_1, \prec_2$ such that $\hor^*_{\prec_i}(\Theta|_{\{g,h_1\}}) = 1$ for both, $\hor^*_{\prec_1}(\Theta) = 1$
+and $\hor^*_{\prec_2}(\Theta) = n$.
+\end{proposition}
+\begin{proof}
+Let $g, h_1, \dots, h_n$ have states $\{0,1\}$, initial state $0$, and goal state $1$ for $g$ only. Label $y_i$ has the
+transitions $(0,1), (1,1)$ in $h_i$ and, for $i < n$, only $(1,1)$ in $h_{i+1}$; $a$ has $(0,1), (1,1)$ in $g$ and only $(1,1)$
+in $h_1$; all labels are irrelevant elsewhere. Every plan contains the first occurrences of $y_n, \dots, y_1, a$ in this
+order, and $y_n \cdots y_1 a$ is a plan. In $\Theta|_{\{g,h_1\}}$, $y_1$ has no precondition and $y_1 a$ is a plan. Let
+$\prec_1$ be $y_n \prec \dots \prec y_1 \prec a$ and $\prec_2$ be $y_1 \prec \dots \prec y_n \prec a$. Both have $y_1 \prec a$,
+so the abstraction needs one step. Under $\prec_1$, $y_n \cdots y_1 a$ is one step. Under $\prec_2$, the steps of any plan
+restrict to steps of its subsequence $y_n \cdots y_1$, which has $n-1$ breaks, so at least $n$ steps are needed, and
+$y_n \cdots y_1 a$ achieves $n$.
+\end{proof}
+
+\begin{theorem}
+Let $\Theta$ be monotone, and let the goal-chain generator use $d$ at least the causal depth, bounds $N$, $B$ that drop no
+ancestor and skip no chain, any $p$ and key, and append, layer insertion or reachability placement, and let every goal
+factor not satisfied initially have a goal chain. (a)~With optimal MaxSAT,
+\[
+\hor^*_\prec(\Theta) \leq 1 + \max_j \brk_\prec(c^j) \leq 1 + \min_{\prec'} \cost_{\W_{GC}}(\prec'),
+\]
+over all chains $c^j$, pair chains included. (b)~With any inner order of the components, $\hor^*_\prec(\Theta) \leq 1$ if
+every cyclic component of the chain graph $G_{\W_{GC}}$ has at most two labels, in particular if it is acyclic. This is optimal if some goal factor is not satisfied
+initially.
+\end{theorem}
+\begin{proof}
+In a monotone task, having value $1$ instead of $0$ never makes a label inapplicable or a goal false, and we always choose
+$(0,1)$ where a label has it. By closure, every chain $c^j$ is a plan of $\Theta|_{X_j}$ whose labels have preconditions
+only in $X_j$, each established by an earlier label of $c^j$ (values never drop). Split every chain into its maximal
+increasing segments under $\prec$, $1 + \brk_\prec(c^j)$ of them, and let step $t$ consist of the labels of the $t$-th
+segments of all chains, sorted by $\prec$. Executing the steps in order, a label of segment $t$ of $c^j$ finds the
+preconditions set by its predecessors in $c^j$, which lie in earlier steps or earlier in the same step; every goal factor
+is set by its chain. This gives a plan in $1 + \max_j \brk_\prec(c^j)$ steps. A shortest plan of a monotone abstraction has
+no two equal consecutive labels, so $\max_j \brk_\prec(c^j) \leq \sum_j \brk_\prec(c^j) = \cost_{\W_{GC}}(\prec)$ by
+the objective equation of the paper, which is minimal after step~(c) of the generator. Append and layer insertion do not
+reorder chain labels; reachability placement moves only labels outside $V_R$, which occur only in single-label chains, so
+it changes no $\brk_\prec(c^j)$.
+
+For~(b), note that a shortest plan of a monotone abstraction repeats no label: values never drop along a path, and from
+value $0$ a label offers the same transitions at both occurrences, so the first occurrence can take every $(0,1)$ that
+either occurrence takes and the second can be dropped; later labels stay applicable, since every label has a transition
+from $1$, and from $0$ wherever it has no precondition. (The same argument excludes equal consecutive labels in~(a).)
+Note also that labels of single-label chains are applicable in the initial state.
+Execute all chain labels once in $\prec$ order and suppose some label is not applicable; let $\ell$ be the first one and
+$f$ a missing precondition. Every chain $c \ni \ell$ contains an achiever $a_c$ of $f$ before $\ell$, and $a_c \succ \ell$,
+since an achiever before $\ell$ would have been applied. The arcs of $c$ form a path from $a_c$ to $\ell$ in
+$G_{\W_{GC}}$; if $a_c$ lay in another component than $\ell$, Kahn's algorithm would have placed it first, so $a_c$ and
+the whole path lie in the component $Q$ of $\ell$, which is thus cyclic. If $|Q| = 2$, the path is the arc $a_c \to \ell$,
+so in every chain containing $\ell$ the other label $x$ of $Q$ immediately precedes $\ell$. As $Q$ is cyclic, some chain
+contains the arc $\ell \to x$; it contains $\ell$, hence also $x$ immediately before $\ell$, and repeats $x$, a
+contradiction. So all chain labels are applied, and every goal factor is set by its chain.
+\end{proof}
+
+For components of three or more labels the argument breaks down: the path from $a_c$ to $\ell$ can pass through a third
+label of $Q$, so the arc closing the cycle need not force a repetition, and an exchange argument using the optimality of
+the inner order would be needed.
+
+\section{Evidence for the Monotone Conjecture}
+
+\paragraph{Task distribution.} A task has $n_F$ two-state factors with initial value $0$ and $n_L$ labels. Each label adds
+one or two factors (chosen uniformly) and has zero, one or two precondition factors among the others; goals are $n_G$
+distinct factors. In the \emph{random} distribution $n_F \in [4,7]$, $n_L \in [5,10]$, $n_G \in [2,4]$; in the
+\emph{targeted} one $n_F \in [4,8]$, $n_L \in [4,8]$, $n_G \in [2,5]$, and every precondition fact is given at least two
+achievers by adding precondition-free labels that add the fact and one random side effect (up to 15 labels), so that
+different chains can use different achievers. Adds are deterministic. Pair chains ($p = \infty$, all pairs) are added
+with probability $1/2$ (random) or always (targeted).
+
+\paragraph{Chains and check.} For each goal factor (and pair), the chain is the lexicographically smallest shortest plan of
+the causally closed abstraction, computed by breadth-first search with labels in identifier order as in our
+implementation. Tasks are kept if they are solvable and their chain graph has a cyclic component. For each kept task a
+dynamic program over subsets computes the optimal WLO cost and the number of optimal orders, and a depth-first search
+enumerates every optimal order and executes the chain labels once in that order (a label applies iff its precondition
+factors are $1$, and then sets its adds); the check fails if some optimal order does not reach all goals.
+
+\paragraph{Results.} Random: $3 \cdot 10^6$ sampled, 807 kept, cyclic components of sizes 2/3/4/5: 92/623/85/7, 715
+tasks with a component of three or more labels, optimal orders per task min 1, median 4, max 218. Targeted: $3 \cdot
+10^6$ sampled, 2\,826 kept, component sizes 2/3/4/5/7: 142/2\,290/367/27/1, 2\,684 tasks with a component of three or
+more labels, optimal orders per task min 1, median 6, max 64\,440. No optimal order of any task failed. The components
+are small (mostly three labels), which bounds what the check tests. The check covers a sub-case of Conjecture~1:
+lexicographically smallest shortest plans, deterministic adds, all factors initially $0$, and at most two preconditions
+per label; the conjecture for arbitrary shortest plans and nondeterministic adds is less supported. The script is part of
+the supplementary material.
+
+\section{Baseline Orders}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{P{1.75cm}P{2.45cm}P{3.1cm}}
+\toprule
+order & relation $E$ & linearisation \\
+\midrule
+input & $\emptyset$ & label identifier \\
+disabling graph \citep{rintanen-et-al-aij2006} & $(b,a)$ if $a$ disables $b$ & SCCs topologically, identifier inside and among them \\
+topological ranking \citep{balyo-ictai2013} & $(a,b)$ if $a$ supports $b$ & depth-first post-order, back arcs ignored \\
+relaxed layers (ours) & AND-OR reachability & by layer, then identifier \\
+\bottomrule
+\end{tabular}
+\caption{Baseline orders. $a$ \emph{disables} $b$ if for some $f$, $a$ has a transition from a state in
+$\app_f(b)$ to a state outside $\app_f(b)$.}
+\label{tab:topo}
+\end{table}
+
+\paragraph{Topological ranking.} A depth-first search is started from every label in identifier order. On
+entering $b$, the search visits the supporters of $b$ in identifier order; a label is emitted when it is left
+(post-order), and arcs to labels on the current search stack are ignored. Every label is thus placed after all
+its supporters except those that close a cycle with it.
+
+\paragraph{Relaxed layers.} This baseline is in the spirit of relaxed planning graphs
+\citep{hoffmann-nebel-jair2001}. Let $\mathit{Rch}_f = \{s^0_f\}$ for all $f$. In pass $i = 0, 1, \dots$, every
+label not yet layered with $\app_f(\ell) \cap \mathit{Rch}_f \neq \emptyset$ for all $f$ gets layer
+$\lambda(\ell) = i$; then the layered labels are visited in identifier order, and every transition $(s,t) \in
+T_f(\ell)$ with $s \in \mathit{Rch}_f$ adds $t$ to $\mathit{Rch}_f$ immediately. The passes end when no label is
+layered and no state is added; labels never layered get $\lambda(\ell) = \infty$. Because states are added
+immediately, layers can depend on the identifiers and are in general lower than the layers of a relaxed planning
+graph.
+
+
+\section{Reachability Placement}
+
+Let $V_R \subseteq V_C$ be the labels in a
+pair of consecutive distinct labels of some chain and $c_1, \dots, c_m$ their order. Replaying them on every factor
+as sets of states gives $Q_0(f) = \{s^0_f\}$ and $Q_i(f) = T_f(c_i)[Q_{i-1}(f)]$ if this image is non-empty and
+$Q_{i-1}(f)$ otherwise, where $T[Q] = \{t \mid s \in Q, (s,t) \in T\}$. Gap $q \in \{0,\dots,m\}$ is the position
+before $c_{q+1}$. For $\ell \notin V_R$ let $\gamma(\ell)$ be its gap after layer insertion, and
+\[
+\dist(\ell, q) = \sum_{f \in \pre'(\ell)} \ \min_{s \in Q_q(f),\, t \in \app_f(\ell)} \delta_f(s,t),
+\]
+where $\pre'(\ell)$ are the factors of $\pre(\ell)$ with at most 3000 states, $\delta_f$ is the distance in the
+graph of all non-self-loop transitions of $f$, and unreachable targets count $2^{30}$. Label $\ell$ moves to the gap
+$q \geq \gamma(\ell)$ minimising $(\dist(\ell,q), q - \gamma(\ell))$, but only if $\dist(\ell,\gamma(\ell)) -
+\dist(\ell,q) \geq \theta$ (default $\theta=1$); within a gap the moved labels keep their order. The rationale: a
+label is placed where a state in which it applies is closest to the states the chain labels have reached.
+
+\section{SCC Precedences and the SCC Repair}
+
+Restrict the graph of factor $f$ to the states reachable from $s^0_f$ and let
+$\mathcal{C}_f$ be its strongly connected components. A label $\ell$ with at least one transition from a reachable
+state is \emph{pinned} in $f$ to $[Z,Z]$ if all its transitions from reachable states, self-loops included, lie
+inside $Z \in \mathcal{C}_f$, and to $[Z,Z']$ if all of them lead from $Z$ to some $Z' \neq Z$.
+
+\begin{proposition}\label{prop:scc}
+Let $a$ be pinned to $[Z_1,Z_2]$ and $b$ to $[Z_3,Z_4]$ in $f$. In every plan, every occurrence of $a$ precedes every
+occurrence of $b$ if (i)~$Z_3 \neq Z_2$ and $Z_3$ is reachable from $Z_2$ in the condensation, or (ii)~$Z_3 = Z_2$,
+and $Z_1 \neq Z_2$ or $Z_3 \neq Z_4$.
+\end{proposition}
+\begin{proof}
+The path of a plan in $f$ visits components along the condensation and never returns to a component it has left. An
+occurrence of $a$ happens while the path is in $Z_1$; if $Z_1 \neq Z_2$, it is the crossing from $Z_1$ to $Z_2$, and
+then the path is in $Z_2$ afterwards. An occurrence of $b$ happens while the path is in $Z_3$, and if $Z_3 \neq Z_4$
+it is the crossing out of $Z_3$. In case (i), every occurrence of $a$ happens while the path is in $Z_2$ or at its entry into $Z_2$,
+hence before the path leaves $Z_2$; every occurrence of $b$ happens after the path has entered $Z_3 \neq Z_2$, which
+requires leaving $Z_2$ first. In case (ii) with $Z_1 \neq Z_2$, every
+occurrence of $a$ is the entry into $Z_2 = Z_3$, which happens once and before every occurrence of $b$. In case (ii)
+with $Z_1 = Z_2 = Z_3 \neq Z_4$, every occurrence of $b$ is the exit from $Z_3$, which happens once and after every
+occurrence of $a$ inside $Z_3$.
+\end{proof}
+
+
+
+The \emph{SCC repair} of an order $\prec_0$ returns the linear extension of these precedences produced by Kahn's
+algorithm with priority $\prec_0$. It is computed on a gadget with an entry and an exit node per component:
+$\mathrm{in}_Z \to \mathrm{out}_Z$, $\mathrm{out}_Z \to \mathrm{in}_{Z'}$ for every arc of the condensation,
+$\mathrm{in}_Z \to a \to \mathrm{out}_Z$ for $a$ pinned to $[Z,Z]$, and $\mathrm{out}_Z \to a \to \mathrm{in}_{Z'}$ for $a$
+pinned to $[Z,Z']$. A case distinction over the two pin types of $a$ and of $b$ shows that $b$ is reachable from $a$ in
+the gadget iff Proposition~\ref{prop:scc} orders $a$ before $b$: a path from $a$ leaves through $\mathrm{out}_{Z_1}$ (pin
+$[Z_1,Z_1]$) or $\mathrm{in}_{Z_2}$ (pin $[Z_1,Z_2]$) and reaches $b$ exactly through $\mathrm{in}_{Z_3}$ or
+$\mathrm{out}_{Z_3}$ as required by (i) or (ii). Precedences from different factors can form cycles only among labels
+that cannot all occur in one plan; such cycles are broken by releasing the waiting label smallest in $\prec_0$.
+
+
+
+Whether the repair can increase $\hor^*$ is open. A step containing both $a$ and $b$ already has $a \prec b$, so a
+single precedence costs nothing, but Kahn's algorithm also moves labels that are not involved in any precedence.
+
+\section{Offline Scores}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{without GC runs} & \multicolumn{2}{c}{neutral} \\
+order & $\Sigma\hor$ & better/worse & $\Sigma\hor$ & better/worse \\
+\midrule
+GC2D & 3602 & -- & 6159 & -- \\
+GC2D + shift & \textbf{3455} & 66/0 & 6102 & 39/0 \\
+GC1 & 3484 & 184/112 & 6344 & 77/171 \\
+incremental, ranked & 3557 & 111/80 & 6277 & 53/104 \\
+GC2D + placement & 3817 & 74/123 & \textbf{6039} & 118/63 \\
+relaxed layers & 3617 & 204/154 & 6460 & 123/178 \\
+input & 3788 & 196/250 & 7038 & 124/296 \\
+topological ranking & 3826 & 200/235 & 7637 & 95/298 \\
+disabling graph & 4411 & 163/313 & 7499 & 72/318 \\
+random & 5791 & 13/482 & 7511 & 98/355 \\
+\bottomrule
+\end{tabular}
+\caption{Offline scores on the two reduced libraries (553 and 500 development tasks) and tasks better/worse than GC2D;
+no shift except in the second row.}
+\label{tab:bias}
+\end{table}
+
+\section{Further Variants}\label{sec:appendix}
+
+The variants below were implemented and evaluated on the development set (R1 or offline) but did not improve on GC2D;
+Table~\ref{tab:variants} lists all variants.
+
+\paragraph{Chain arrangement and placement.} \emph{Interleaved chains} replace $\kappa_{GC}$ by $\lfloor 10^6\,
+i/\max(1, |c^j|-1)\rfloor \cdot (r+1) + j$, the relative position in the chain. \emph{Support insertion} places, before
+every chain label, its supporters outside $V_C$ recursively in depth-first post-order. \emph{jit} and \emph{asap} move
+a label outside $V_C$ before the first chain label it supports or after the last chain label supporting it.
+
+\paragraph{Other abstractions.} \emph{Product parameters}: $N$ from 5k to 500k, $d \in \{1,2,3\}$, $p \in \{0,1,2,4\}$;
+$d=3$ was worse offline. \emph{Incremental products} grow the product of $g$ one factor at a time, pruning states that
+are unreachable or cannot reach a goal state after every merge, which is exact for later merges since the projection of
+a reachable, goal-reaching state of a larger product is reachable and goal-reaching. The next factor is the strongest
+remaining ancestor (\emph{ranked}; tied with GC2D in R1, worse in R2), the ancestor whose labels shared with the product
+lead to states of smallest goal distance in the product (after \citealt{drager-et-al-stt2009,sievers-et-al-aaai2014}),
+or the factor in which the current abstract plan, replayed as a set of states, first becomes inapplicable (after
+\citealt{seipp-helmert-jair2018}); products beyond $N$ are shrunk by bisimulation. \emph{Global abstraction} adds chains
+from one product of all goal factors and their ancestors, shrunk by greedy bisimulation; worse offline.
+
+\paragraph{Arrangement.} \emph{Simulated arrangement} prefers, in Step~3, a ready component whose labels are applicable
+in their inner order when the labels arranged so far are replayed on all factors as sets of states (worse in R1: 287 vs
+283). The \emph{goal agenda} orders goal factor $g'$ before $g$ if, in the product of $g$, $g'$ and their causal-graph
+predecessors, no state with $g'$ in a goal state is reachable from a reachable state with $g$ in a goal state without
+leaving the goal states of $g$; levels are longest paths over the strongly connected components of this relation, and
+chains are sorted stably by the level of their goal factor. It found no ordering on our tasks and produced the GC2D
+orders unchanged.
+
+\paragraph{Landmarks.} A \emph{factor landmark} of a goal factor $g$ is a state of $g$, other than $s^0_g$, through which
+every path from $s^0_g$ into $S^\star_g$ passes, i.e.\ a dominator of a virtual sink behind $S^\star_g$
+\citep{cooper-et-al-2001}. A pair $(f, Y)$ with $s^0_f \notin Y$ is a landmark if every plan reaches $Y$ in $f$. If every
+label with a transition from outside $Y$ into $Y$ in $f$ has a precondition on $h$ and $s^0_h$ is outside the union
+$Y'$ of their applicable states in $h$, then $(h, Y')$ is a landmark reached before $(f, Y)$
+\citep{hoffmann-et-al-jair2004,richter-et-al-aaai2008}. $\W_{LM}(a,b)$ counts the orderings of landmarks such that $a$
+enters the first and $b$ the second (at most 400 pairs per ordering). The \emph{landmark merge} uses $\W = 1000\,\W_{GC}
++ 5\,\W_{\prec_{GC2D}} + 10\,\W_{LM}$, where $\W_{\prec}$ is the graph of consecutive pairs of $\prec$; as the second
+term covers all labels, $V = \Lab$. As $\W_{LM}$ does not stem from sequences, this generator is not evidence-based in the sense of
+Section~5 of the paper (worse in R1: 298 vs 283). \emph{Landmark sort} sorts an order stably by the level of
+the landmarks the labels enter (worse offline).
+
+\paragraph{Evidence from other searches.} These generators use a sequence $\omega$ computed by another search: its
+sequence-optimal order, then \emph{sifting} (every label of $\omega$ moves to the position minimising
+$\hor_\prec(\omega)$, ties by $\brk_\prec(\omega)$, until no move improves), the other labels by \emph{slot insertion} (the labels of $\omega$, in their computed order, take the positions they have in GC2D, all others keep theirs) into
+GC2D. A \emph{selection rule} returns GC2D unless $2.5\,\hor_\prec(\omega) \leq \hor_{\prec_{GC2D}}(\omega)$. Sources:
+the plan of greedy best-first search with FF and preferred operators \citep{hoffmann-nebel-jair2001} (R3: 225 instead of
+190 tasks solved, 262 instead of 488 steps, but FF solves these tasks in a median 0.04\,s, so this measures the value of
+a plan's structure, not a planner); after 10\,s without a plan, the path to a node of lowest heuristic value, or all such
+paths (at most 1000); a plan repaired factor by factor from a goal chain by minimum-cost edits
+\citep{fox-et-al-icaps2006}; and the goal chains executed one after another. None of the last three gave a consistent
+gain offline.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{P{3.2cm}P{4.6cm}P{2.3cm}P{3.0cm}P{3.2cm}}
+\toprule
+variant & evidence / precedence graph $\W$ & key $\kappa$ & placement & parameters \\
+\midrule
+GC1 & goal chains & $\kappa_{GC}$ & append & $d{=}1$, $N{=}50$k, $p{=}0$ \\
+GC2D & goal and pair chains & $\kappa_{GC}$ & layer insertion & $d{=}2$, $N{=}20$k, $B{=}200$k, $p{=}2$ \\
+$N$k & goal and pair chains & $\kappa_{GC}$ & layer insertion & $N \in \{5, 100,200,500\}$, $B = 10N$k \\
+$N$k + placement & goal and pair chains & $\kappa_{GC}$ & reachability placement & $\theta \geq 1$ \\
+depth, pairs & goal and pair chains & $\kappa_{GC}$ & layer insertion & $d \in\{1,3\}$, $p\in\{0,1,4\}$ \\
+interleaved chains & goal and pair chains & relative position & layer insertion & \\
+support insertion, jit, asap & goal and pair chains & $\kappa_{GC}$ & support / next to chain label & \\
+incremental products & chains of merged products & $\kappa_{GC}$ & layer insertion & ranked, DFP-like, CEGAR \\
+simulated arrangement & goal and pair chains & simulation, $\kappa_{GC}$ & layer insertion & \\
+global abstraction & chains + global chains & global first & layer insertion & \\
+goal agenda & goal and pair chains & agenda level, $\kappa_{GC}$ & layer insertion & \\
+\midrule
+landmark merge & $1000\W_{GC} + 5\W_{\prec_{GC2D}} + 10\W_{LM}$ & identifier & -- ($V = \Lab$) & \\
+FF plan, frontier, plateau, repair, sequential & one sequence $\omega$ (plateau: path counts), sifting & identifier & slots in GC2D; selection & 10\,s search, 1000 paths, 40 repairs \\
+\midrule
+interference shift & any order & & & $\leq 50$ rounds \\
+SCC repair, landmark sort & any order & & & \\
+label copies & FTS transformation & & copy after chain predecessor & \\
+\bottomrule
+\end{tabular}
+\caption{All variants. Baselines: Table~\ref{tab:topo}.}
+\label{tab:variants}
+\end{table*}
+
+
+\bibliography{labelordering}
+\end{document}

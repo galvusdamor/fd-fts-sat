@@ -1,10 +1,16 @@
-\begin{thebibliography}{22}
+\begin{thebibliography}{32}
 \providecommand{\natexlab}[1]{#1}
 
 \bibitem[{B{\"a}ckstr{\"o}m(1998)}]{backstrom-jair1998}
 B{\"a}ckstr{\"o}m, C. 1998.
 \newblock Computational Aspects of Reordering Plans.
 \newblock \emph{Journal of Artificial Intelligence Research}, 9: 99--137.
+
+\bibitem[{Baharev et~al.(2021)Baharev, Schichl, Neumaier, and
+  Achterberg}]{baharev-et-al-jea2021}
+Baharev, A.; Schichl, H.; Neumaier, A.; and Achterberg, T. 2021.
+\newblock An Exact Method for the Minimum Feedback Arc Set Problem.
+\newblock \emph{ACM Journal of Experimental Algorithmics}, 26: 1.4:1--1.4:28.
 
 \bibitem[{Balyo(2013)}]{balyo-ictai2013}
 Balyo, T. 2013.
@@ -26,28 +32,32 @@ Biere, A.; Fazekas, K.; Fleury, M.; and Heisinger, M. 2020.
 \newblock In \emph{Proceedings of SAT Competition 2020 -- Solver and Benchmark
   Descriptions}, 51--53.
 
-\bibitem[{Cooper, Harvey, and Kennedy(2001)}]{cooper-et-al-2001}
-Cooper, K.~D.; Harvey, T.~J.; and Kennedy, K. 2001.
-\newblock A Simple, Fast Dominance Algorithm.
-\newblock Technical report, Rice University.
-
-\bibitem[{Dr{\"a}ger, Finkbeiner, and Podelski(2009)}]{drager-et-al-stt2009}
-Dr{\"a}ger, K.; Finkbeiner, B.; and Podelski, A. 2009.
-\newblock Directed Model Checking with Distance-Preserving Abstractions.
-\newblock \emph{International Journal on Software Tools for Technology
-  Transfer}, 11(1): 27--37.
+\bibitem[{Bylander(1994)}]{bylander-aij1994}
+Bylander, T. 1994.
+\newblock The Computational Complexity of Propositional {STRIPS} Planning.
+\newblock \emph{Artificial Intelligence}, 69(1--2): 165--204.
 
 \bibitem[{Eades, Lin, and Smyth(1993)}]{eades-et-al-ipl1993}
 Eades, P.; Lin, X.; and Smyth, W.~F. 1993.
 \newblock A Fast and Effective Heuristic for the Feedback Arc Set Problem.
 \newblock \emph{Information Processing Letters}, 47(6): 319--323.
 
-\bibitem[{Fox et~al.(2006)Fox, Gerevini, Long, and
-  Serina}]{fox-et-al-icaps2006}
-Fox, M.; Gerevini, A.; Long, D.; and Serina, I. 2006.
-\newblock Plan Stability: Replanning versus Plan Repair.
-\newblock In \emph{Proceedings of the Sixteenth International Conference on
-  Automated Planning and Scheduling (ICAPS 2006)}, 212--221.
+\bibitem[{Even et~al.(1998)Even, Naor, Schieber, and
+  Sudan}]{even-et-al-algorithmica1998}
+Even, G.; Naor, J.; Schieber, B.; and Sudan, M. 1998.
+\newblock Approximating Minimum Feedback Sets and Multicuts in Directed Graphs.
+\newblock \emph{Algorithmica}, 20(2): 151--174.
+
+\bibitem[{Gr{\"o}tschel, J{\"u}nger, and
+  Reinelt(1984)}]{groetschel-et-al-or1984}
+Gr{\"o}tschel, M.; J{\"u}nger, M.; and Reinelt, G. 1984.
+\newblock A Cutting Plane Algorithm for the Linear Ordering Problem.
+\newblock \emph{Operations Research}, 32(6): 1195--1220.
+
+\bibitem[{Helmert(2006)}]{helmert-jair2006}
+Helmert, M. 2006.
+\newblock The {Fast Downward} Planning System.
+\newblock \emph{Journal of Artificial Intelligence Research}, 26: 191--246.
 
 \bibitem[{Hoffmann and Nebel(2001)}]{hoffmann-nebel-jair2001}
 Hoffmann, J.; and Nebel, B. 2001.
@@ -60,11 +70,32 @@ Hoffmann, J.; Porteous, J.; and Sebastia, L. 2004.
 \newblock Ordered Landmarks in Planning.
 \newblock \emph{Journal of Artificial Intelligence Research}, 22: 215--278.
 
+\bibitem[{Huang, Chen, and Zhang(2012)}]{huang-et-al-jair2012}
+Huang, R.; Chen, Y.; and Zhang, W. 2012.
+\newblock {SAS}+ Planning as Satisfiability.
+\newblock \emph{Journal of Artificial Intelligence Research}, 43: 293--328.
+
+\bibitem[{Kahn(1962)}]{kahn-cacm1962}
+Kahn, A.~B. 1962.
+\newblock Topological Sorting of Large Networks.
+\newblock \emph{Communications of the ACM}, 5(11): 558--562.
+
+\bibitem[{Karp(1972)}]{karp-1972}
+Karp, R.~M. 1972.
+\newblock Reducibility Among Combinatorial Problems.
+\newblock In Miller, R.~E.; and Thatcher, J.~W., eds., \emph{Complexity of
+  Computer Computations}, 85--103. Plenum Press.
+
 \bibitem[{Koehler and Hoffmann(2000)}]{koehler-hoffmann-jair2000}
 Koehler, J.; and Hoffmann, J. 2000.
 \newblock On Reasonable and Forced Goal Orderings and their Use in an
   Agenda-Driven Planning Algorithm.
 \newblock \emph{Journal of Artificial Intelligence Research}, 12: 338--386.
+
+\bibitem[{Lipton(1975)}]{lipton-cacm1975}
+Lipton, R.~J. 1975.
+\newblock Reduction: A Method of Proving Properties of Parallel Programs.
+\newblock \emph{Communications of the ACM}, 18(12): 717--721.
 
 \bibitem[{Mart{\'i} and Reinelt(2011)}]{marti-reinelt-2011}
 Mart{\'i}, R.; and Reinelt, G. 2011.
@@ -76,6 +107,12 @@ Mart{\'i}, R.; and Reinelt, G. 2011.
 Muise, C.; Beck, J.~C.; and McIlraith, S.~A. 2016.
 \newblock Optimal Partial-Order Plan Relaxation via {MaxSAT}.
 \newblock \emph{Journal of Artificial Intelligence Research}, 57: 113--149.
+
+\bibitem[{Perrot and {Van Pham}(2015)}]{perrot-pham-ac2015}
+Perrot, K.; and {Van Pham}, T. 2015.
+\newblock Feedback Arc Set Problem and {NP}-Hardness of Minimum Recurrent
+  Configuration Problem of Chip-Firing Game on Directed Graphs.
+\newblock \emph{Annals of Combinatorics}, 19(2): 373--396.
 
 \bibitem[{Richter, Helmert, and Westphal(2008)}]{richter-et-al-aaai2008}
 Richter, S.; Helmert, M.; and Westphal, M. 2008.
@@ -89,11 +126,24 @@ Richter, S.; and Westphal, M. 2010.
   Landmarks.
 \newblock \emph{Journal of Artificial Intelligence Research}, 39: 127--177.
 
+\bibitem[{Rintanen(2012)}]{rintanen-aij2012}
+Rintanen, J. 2012.
+\newblock Planning as Satisfiability: Heuristics.
+\newblock \emph{Artificial Intelligence}, 193: 45--86.
+
 \bibitem[{Rintanen, Heljanko, and Niemel{\"a}(2006)}]{rintanen-et-al-aij2006}
 Rintanen, J.; Heljanko, K.; and Niemel{\"a}, I. 2006.
 \newblock Planning as Satisfiability: Parallel Plans and Algorithms for Plan
   Search.
 \newblock \emph{Artificial Intelligence}, 170(12--13): 1031--1080.
+
+\bibitem[{Robinson et~al.(2009)Robinson, Gretton, Pham, and
+  Sattar}]{robinson-et-al-icaps2009}
+Robinson, N.; Gretton, C.; Pham, D.~N.; and Sattar, A. 2009.
+\newblock {SAT}-Based Parallel Planning Using a Split Representation of
+  Actions.
+\newblock In \emph{Proceedings of the 19th International Conference on
+  Automated Planning and Scheduling (ICAPS 2009)}, 281--288.
 
 \bibitem[{Seipp and Helmert(2018)}]{seipp-helmert-jair2018}
 Seipp, J.; and Helmert, M. 2018.
@@ -113,16 +163,23 @@ Sievers, S.; and Helmert, M. 2021.
   Factored Transition Systems.
 \newblock \emph{Journal of Artificial Intelligence Research}, 71: 781--883.
 
-\bibitem[{Sievers, Wehrle, and Helmert(2014)}]{sievers-et-al-aaai2014}
-Sievers, S.; Wehrle, M.; and Helmert, M. 2014.
-\newblock Generalized Label Reduction for Merge-and-Shrink Heuristics.
-\newblock In \emph{Proceedings of the Twenty-Eighth AAAI Conference on
-  Artificial Intelligence (AAAI 2014)}, 2358--2366.
-
 \bibitem[{Tarjan(1972)}]{tarjan-sicomp1972}
 Tarjan, R. 1972.
 \newblock Depth-First Search and Linear Graph Algorithms.
 \newblock \emph{SIAM Journal on Computing}, 1(2): 146--160.
+
+\bibitem[{Torralba and Sievers(2019)}]{torralba-sievers-ijcai2019}
+Torralba, {\'A}.; and Sievers, S. 2019.
+\newblock Merge-and-Shrink Task Reformulation for Classical Planning.
+\newblock In \emph{Proceedings of the 28th International Joint Conference on
+  Artificial Intelligence (IJCAI 2019)}, 5644--5652.
+
+\bibitem[{Wehrle and Helmert(2012)}]{wehrle-helmert-icaps2012}
+Wehrle, M.; and Helmert, M. 2012.
+\newblock About Partial Order Reduction in Planning and Computer Aided
+  Verification.
+\newblock In \emph{Proceedings of the Twenty-Second International Conference on
+  Automated Planning and Scheduling (ICAPS 2012)}, 297--305.
 
 \bibitem[{Wehrle and Rintanen(2007)}]{wehrle-rintanen-ai2007}
 Wehrle, M.; and Rintanen, J. 2007.

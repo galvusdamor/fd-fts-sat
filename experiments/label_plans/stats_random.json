@@ -1,0 +1,1 @@
+{"stats": {"sampled": 3000000, "solvable": 1661582, "cyclic": 807, "checked": 807, "with_pairs": 806, "max_comp_ge3": 715}, "comp_sizes": {"2": 92, "3": 623, "4": 85, "5": 7}, "optimal_orders": {"min": 1, "median": 4, "max": 218}, "factors": [4, 7], "labels": [5, 10], "counterexamples": []}
