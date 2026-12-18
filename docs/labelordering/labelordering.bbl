@@ -1,4 +1,4 @@
-\begin{thebibliography}{32}
+\begin{thebibliography}{46}
 \providecommand{\natexlab}[1]{#1}
 
 \bibitem[{B{\"a}ckstr{\"o}m(1998)}]{backstrom-jair1998}
@@ -32,10 +32,40 @@ Biere, A.; Fazekas, K.; Fleury, M.; and Heisinger, M. 2020.
 \newblock In \emph{Proceedings of SAT Competition 2020 -- Solver and Benchmark
   Descriptions}, 51--53.
 
+\bibitem[{Bofill, Espasa, and Villaret(2016)}]{bofill-et-al-ker2016}
+Bofill, M.; Espasa, J.; and Villaret, M. 2016.
+\newblock The {RANTANPLAN} Planner: System Description.
+\newblock \emph{The Knowledge Engineering Review}, 31(5): 452--464.
+
 \bibitem[{Bylander(1994)}]{bylander-aij1994}
 Bylander, T. 1994.
 \newblock The Computational Complexity of Propositional {STRIPS} Planning.
 \newblock \emph{Artificial Intelligence}, 69(1--2): 165--204.
+
+\bibitem[{Cardellini, Giunchiglia, and
+  Maratea(2026)}]{cardellini-et-al-aij2026}
+Cardellini, M.; Giunchiglia, E.; and Maratea, M. 2026.
+\newblock Symbolic Pattern Planning.
+\newblock \emph{Artificial Intelligence}, 352: 104482.
+
+\bibitem[{Dimopoulos, Nebel, and Koehler(1997)}]{dimopoulos-et-al-ecp1997}
+Dimopoulos, Y.; Nebel, B.; and Koehler, J. 1997.
+\newblock Encoding Planning Problems in Nonmonotonic Logic Programs.
+\newblock In \emph{Recent Advances in AI Planning, 4th European Conference on
+  Planning (ECP 1997)}, 169--181.
+
+\bibitem[{Dr{\"a}ger, Finkbeiner, and Podelski(2009)}]{drager-et-al-stt2009}
+Dr{\"a}ger, K.; Finkbeiner, B.; and Podelski, A. 2009.
+\newblock Directed Model Checking with Distance-Preserving Abstractions.
+\newblock \emph{International Journal on Software Tools for Technology
+  Transfer}, 11(1): 27--37.
+
+\bibitem[{Dwork et~al.(2001)Dwork, Kumar, Naor, and
+  Sivakumar}]{dwork-et-al-www2001}
+Dwork, C.; Kumar, R.; Naor, M.; and Sivakumar, D. 2001.
+\newblock Rank Aggregation Methods for the Web.
+\newblock In \emph{Proceedings of the 10th International World Wide Web
+  Conference (WWW 2001)}, 613--622.
 
 \bibitem[{Eades, Lin, and Smyth(1993)}]{eades-et-al-ipl1993}
 Eades, P.; Lin, X.; and Smyth, W.~F. 1993.
@@ -48,16 +78,36 @@ Even, G.; Naor, J.; Schieber, B.; and Sudan, M. 1998.
 \newblock Approximating Minimum Feedback Sets and Multicuts in Directed Graphs.
 \newblock \emph{Algorithmica}, 20(2): 151--174.
 
+\bibitem[{Fan, M{\"u}ller, and Holte(2014)}]{fan-et-al-socs2014}
+Fan, G.; M{\"u}ller, M.; and Holte, R. 2014.
+\newblock Non-Linear Merging Strategies for Merge-and-Shrink Based on Variable
+  Interactions.
+\newblock In \emph{Proceedings of the Seventh Annual Symposium on Combinatorial
+  Search (SoCS 2014)}, 53--61.
+
 \bibitem[{Gr{\"o}tschel, J{\"u}nger, and
   Reinelt(1984)}]{groetschel-et-al-or1984}
 Gr{\"o}tschel, M.; J{\"u}nger, M.; and Reinelt, G. 1984.
 \newblock A Cutting Plane Algorithm for the Linear Ordering Problem.
 \newblock \emph{Operations Research}, 32(6): 1195--1220.
 
+\bibitem[{Haslum(2007)}]{haslum-ijcai2007}
+Haslum, P. 2007.
+\newblock Reducing Accidental Complexity in Planning Problems.
+\newblock In \emph{Proceedings of the 20th International Joint Conference on
+  Artificial Intelligence (IJCAI 2007)}, 1898--1903.
+
 \bibitem[{Helmert(2006)}]{helmert-jair2006}
 Helmert, M. 2006.
 \newblock The {Fast Downward} Planning System.
 \newblock \emph{Journal of Artificial Intelligence Research}, 26: 191--246.
+
+\bibitem[{Helmert et~al.(2014)Helmert, Haslum, Hoffmann, and
+  Nissim}]{helmert-et-al-jacm2014}
+Helmert, M.; Haslum, P.; Hoffmann, J.; and Nissim, R. 2014.
+\newblock Merge-and-Shrink Abstraction: A Method for Generating Lower Bounds in
+  Factored State Spaces.
+\newblock \emph{Journal of the ACM}, 61(3): 16:1--16:63.
 
 \bibitem[{Hoffmann and Nebel(2001)}]{hoffmann-nebel-jair2001}
 Hoffmann, J.; and Nebel, B. 2001.
@@ -70,15 +120,34 @@ Hoffmann, J.; Porteous, J.; and Sebastia, L. 2004.
 \newblock Ordered Landmarks in Planning.
 \newblock \emph{Journal of Artificial Intelligence Research}, 22: 215--278.
 
+\bibitem[{Howey, Long, and Fox(2004)}]{howey-et-al-ictai2004}
+Howey, R.; Long, D.; and Fox, M. 2004.
+\newblock {VAL}: Automatic Plan Validation, Continuous Effects and Mixed
+  Initiative Planning Using {PDDL}.
+\newblock In \emph{Proceedings of the 16th IEEE International Conference on
+  Tools with Artificial Intelligence (ICTAI 2004)}, 294--301.
+
 \bibitem[{Huang, Chen, and Zhang(2012)}]{huang-et-al-jair2012}
 Huang, R.; Chen, Y.; and Zhang, W. 2012.
 \newblock {SAS}+ Planning as Satisfiability.
 \newblock \emph{Journal of Artificial Intelligence Research}, 43: 293--328.
 
+\bibitem[{Ignatiev, Morgado, and Marques-Silva(2019)}]{ignatiev-et-al-jsat2019}
+Ignatiev, A.; Morgado, A.; and Marques-Silva, J. 2019.
+\newblock {RC2}: An Efficient {MaxSAT} Solver.
+\newblock \emph{Journal on Satisfiability, Boolean Modeling and Computation},
+  11(1): 53--64.
+
 \bibitem[{Kahn(1962)}]{kahn-cacm1962}
 Kahn, A.~B. 1962.
 \newblock Topological Sorting of Large Networks.
 \newblock \emph{Communications of the ACM}, 5(11): 558--562.
+
+\bibitem[{Kambhampati and Kedar(1994)}]{kambhampati-kedar-aij1994}
+Kambhampati, S.; and Kedar, S. 1994.
+\newblock A Unified Framework for Explaining and Generalizing Partially Ordered
+  and Partially Instantiated Plans.
+\newblock \emph{Artificial Intelligence}, 67(1): 29--70.
 
 \bibitem[{Karp(1972)}]{karp-1972}
 Karp, R.~M. 1972.
@@ -86,11 +155,23 @@ Karp, R.~M. 1972.
 \newblock In Miller, R.~E.; and Thatcher, J.~W., eds., \emph{Complexity of
   Computer Computations}, 85--103. Plenum Press.
 
+\bibitem[{Kautz and Selman(1996)}]{kautz-selman-aaai1996}
+Kautz, H.; and Selman, B. 1996.
+\newblock Pushing the Envelope: Planning, Propositional Logic, and Stochastic
+  Search.
+\newblock In \emph{Proceedings of the 13th National Conference on Artificial
+  Intelligence (AAAI 1996)}, 1194--1201.
+
+\bibitem[{Kissmann and Hoffmann(2014)}]{kissmann-hoffmann-jair2014}
+Kissmann, P.; and Hoffmann, J. 2014.
+\newblock {BDD} Ordering Heuristics for Classical Planning.
+\newblock \emph{Journal of Artificial Intelligence Research}, 51: 779--804.
+
 \bibitem[{Koehler and Hoffmann(2000)}]{koehler-hoffmann-jair2000}
 Koehler, J.; and Hoffmann, J. 2000.
 \newblock On Reasonable and Forced Goal Orderings and their Use in an
   Agenda-Driven Planning Algorithm.
-\newblock \emph{Journal of Artificial Intelligence Research}, 12: 338--386.
+\newblock \emph{Journal of Artificial Intelligence Research}, 12: 339--386.
 
 \bibitem[{Lipton(1975)}]{lipton-cacm1975}
 Lipton, R.~J. 1975.
@@ -162,6 +243,12 @@ Sievers, S.; and Helmert, M. 2021.
 \newblock Merge-and-Shrink: A Compositional Theory of Transformations of
   Factored Transition Systems.
 \newblock \emph{Journal of Artificial Intelligence Research}, 71: 781--883.
+
+\bibitem[{Sievers, Wehrle, and Helmert(2014)}]{sievers-et-al-aaai2014}
+Sievers, S.; Wehrle, M.; and Helmert, M. 2014.
+\newblock Generalized Label Reduction for Merge-and-Shrink Heuristics.
+\newblock In \emph{Proceedings of the Twenty-Eighth AAAI Conference on
+  Artificial Intelligence (AAAI 2014)}, 2358--2366.
 
 \bibitem[{Tarjan(1972)}]{tarjan-sicomp1972}
 Tarjan, R. 1972.

@@ -30,6 +30,8 @@
 \newcommand{\dist}{\mathit{dist}}
 \newcommand{\before}{\beta}
 \newcommand{\eq}{\mathit{eq}}
+\usepackage{xr}
+\externaldocument[S-]{labelordering-supplement}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newtheorem{definition}{Definition}
 \newtheorem{proposition}{Proposition}
@@ -49,23 +51,16 @@
 \maketitle
 
 \begin{abstract}
-Several SAT encodings of planning execute a set of actions per time step in a fixed total order, so the number of
-time steps a task needs depends on that order. We study the choice of this order for factored transition systems
-(FTS). Choosing an order is NP-complete even for a single factor with a single, known plan, since it contains the
-feedback arc set problem. Evaluating a fixed order is a shortest-path problem for a single explicit transition
-system, but NP-hard for FTS already for a horizon of one step, and PSPACE-complete with binary horizons. Every
-factor-subset abstraction bounds the optimal horizon from below under every order, and abstractions that contain the
-goal factors and are closed under causal-graph predecessors determine it exactly; smaller abstractions do not, as a
-separating example shows. On this basis we formalise order generators as weighted linear ordering problems over
-evidence sequences, whose exact solutions minimise the breaks of the evidence, and define goal-chain generators whose
-evidence consists of abstract plans of goal factors and their ancestors; on tasks whose goals decompose, orders compose
-and this generator is optimal when its abstract plans are step-optimal, and for serialisable goals it is, under stated
-conditions, within a factor of the number of goals of the optimum, and optimal when repeat-free, label-disjoint
-abstract plans serialise in the order its key ranks them. On delete-free tasks, under stated conditions, it needs at most one step
-more than its weighted linear ordering cost, also with pair chains and reachability placement. We prove that a greedy sweep computes the
-horizon of a plan relative to any deordering, and give a reordering operator and a label-copying transformation that
-never increase the optimal horizon. In experiments, goal chains from larger abstractions with a reachability-based
-placement of the remaining labels need 4.7\% fewer steps than the previous goal-chain order at equal coverage.
+SAT encodings that execute several actions per time step in a fixed order need more or fewer steps depending on that
+order. We study its choice for factored transition systems (FTS). Choosing an order is NP-complete even for one factor
+with a known plan; evaluating one is a shortest-path problem for an explicit transition system but NP-hard for FTS.
+Factor-subset abstractions bound the optimal number of steps from below and are exact if they contain all goal factors
+and are causally closed; shrinking never raises it and label reduction never lowers it. We cast order generation as
+weighted linear ordering over evidence sequences and define goal-chain generators, whose evidence consists of abstract
+plans of goal factors and their ancestors, with guarantees under restrictive conditions; a reordering operator and label
+copying never increase the optimal number of steps. On 1\,499 IPC tasks, goal chains need 40--43\% fewer steps than the orders of the literature and 19\% fewer than relaxed layers. In an ablation of the transformation with the orders recomputed per representation, label reduction alone raised the steps of the transformed task by 29\% and shrinking alone lowered them by 12\%, consistent with the directions we prove for the optimal number of steps; together they leave the steps and the merit of the orders nearly unchanged but cut the clauses per step to 0.41 and solve 151--211 more tasks per order (148 more for goal chains when translation, transformation and order count against a total of 120\,s), while two merge-and-shrink transformations with products of up to 100 states enlarge the formulas. On
+2\,195 FDR tasks goal chains need 15\% fewer steps than relaxed layers but solve fewer tasks, a deficit from three
+domains.
 \end{abstract}
 
 \section{Introduction}
@@ -76,41 +71,39 @@ most once: relaxed $\exists$-step plans \citep{wehrle-rintanen-ai2007}, R$^2\exi
 order is an input of the encoding, and it decides how many time steps a plan needs.
 \citet{wehrle-rintanen-ai2007} leave the operators in the order produced by their front end;
 \citet{balyo-bartak-socs2015} observe that the ranking of the actions affects performance very significantly
-and that different rankings work well in different domains. Nevertheless, the choice of the order has not been
-studied as a problem in its own right. We do so for factored transition systems (FTS), the representation
+and that different rankings work well in different domains. \citet{cardellini-et-al-aij2026} characterise when editing the action sequence of a step dominates; to our knowledge, how to choose the order itself, its complexity and what bounds it, has not been studied formally. We do so for factored transition systems (FTS), the representation
 produced by merge-and-shrink transformations \citep{sievers-helmert-jair2021,torralba-sievers-ijcai2019}.
 
-\paragraph{Contributions.} (1)~The complexity of choosing an order (NP-complete even for one factor with a known plan;
-PSPACE-complete with binary horizons) and of evaluating one (polynomial for one explicit transition system, NP-hard for
-FTS at horizon one); a greedy sweep that computes the horizon of a plan relative to any deordering
-(Section~\ref{sec:steps}). (2)~Abstractions as lower bounds that are exact under causal closure, and a separating
-example for shallow abstractions (Section~\ref{sec:steps}). (3)~Evidence-based generators, whose exact solutions
-minimise the breaks of their evidence (Section~\ref{sec:framework}), and goal-chain generators that are optimal for
-independent goals, $m$-approximate for serialisable ones under stated conditions, and, under stated conditions, within one step of
-their WLO cost on delete-free tasks (Section~\ref{sec:gc}). (4)~A reordering operator and label copying that never increase the
-optimal horizon (Section~\ref{sec:post}). Section~\ref{sec:eval} evaluates the generators on IPC tasks; variants that
-did not pay off are in the supplementary material.
+\paragraph{Contributions.} (1)~The complexity of choosing an order (NP-complete even for one factor with a known plan)
+and of evaluating one, and a greedy sweep for the horizon of a plan (Section~\ref{sec:steps}). (2)~Abstractions as
+lower bounds, exact for causally closed sets of factors that contain all goal factors, and the directions in which shrinking, label reduction and pruning move the
+optimal horizon (Section~\ref{sec:steps}). (3)~Evidence-based generators
+(Section~\ref{sec:framework}) and goal-chain generators with guarantees under hypotheses our experimental
+configurations do not meet, and a counterexample to the optimality of goal chains on delete-free tasks
+(Section~\ref{sec:gc}). (4)~A reordering operator and label copying that never increase the
+optimal horizon (Section~\ref{sec:post}), and the resulting method GC-R/GC-RC (Section~\ref{sec:method}), with a
+corollary bounding its horizon under a serialisability condition. (5)~A real-run evaluation on development and held-out
+IPC tasks, including the distance to the best known order (Section~\ref{sec:eval}). (6)~An ablation of the transformation, from the atomic FTS over its components to merging (Section~\ref{sec:shr}). (7)~A port to FDR tasks and an analysis of where
+its results differ from those on FTS (Section~\ref{sec:fdr}).
 
 \section{Related Work}
 
-\paragraph{Step semantics and orders.} For $\exists$-step plans, \citet{rintanen-et-al-aij2006} order actions so that
-none disables a later one; only the strongly connected components of the disabling graph need an arbitrary order.
-Relaxed $\exists$-step plans \citep{wehrle-rintanen-ai2007} also allow enabling. \citet{balyo-ictai2013} introduces
-R$^2\exists$ and a topological ranking of the enabling graph; \citet{balyo-bartak-socs2015} choose between the ranking
-and the input order. None of these works states an objective for the order or analyses choosing it. Encodings over
-multi-valued state variables \citep{huang-et-al-jair2012,robinson-et-al-icaps2009,rintanen-aij2012} are close relatives
-of encodings over FTS, whose factors play the role of state variables after a merge-and-shrink transformation
-\citep{sievers-helmert-jair2021,torralba-sievers-ijcai2019}.
-
-\paragraph{Orderings.} Our commutativity condition is a one-sided version of the dependency notion of partial-order
-reduction \citep{wehrle-helmert-icaps2012}, in the spirit of Lipton's movers \citep{lipton-cacm1975}. Plan deordering
-\citep{backstrom-jair1998,siddiqui-haslum-ai2012,muise-et-al-jair2016} computes the orderings a plan needs; landmark and
-goal orderings \citep{hoffmann-et-al-jair2004,richter-et-al-aaai2008,koehler-hoffmann-jair2000} hold in every plan.
-Abstract plans in products of factors underlie merge-and-shrink \citep{sievers-helmert-jair2021} and CEGAR
-\citep{seipp-helmert-jair2018}. The linear ordering and minimum feedback arc set (FAS) problems are NP-hard
-\citep{karp-1972,marti-reinelt-2011}, also on Eulerian digraphs \citep{perrot-pham-ac2015}; their decomposition over
-strongly connected components is folklore, and exact methods include cutting planes \citep{groetschel-et-al-or1984} and
-lazy constraint generation \citep{baharev-et-al-jea2021}.
+SAT planning \citep{kautz-selman-aaai1996} encodes plans of bounded length; $\forall$-step plans allow independent actions
+per step \citep{dimopoulos-et-al-ecp1997}. $\exists$-step encodings order actions so that none disables a later one
+\citep{rintanen-et-al-aij2006}, relaxed $\exists$-step plans also allow enabling \citep{wehrle-rintanen-ai2007}, and
+R$^2\exists$ uses a topological ranking \citep{balyo-ictai2013}, possibly replaced by the input order
+\citep{balyo-bartak-socs2015}; Madagascar \citep{rintanen-aij2012} and RANTANPLAN \citep{bofill-et-al-ker2016} also fix an
+order per step; they motivate their orders by the parallelism they allow but do not state an objective for choosing one. Symbolic pattern planning fixes an
+action sequence per step and proves when editing it dominates \citep{cardellini-et-al-aij2026}. Symbolic planners face an analogous problem, the BDD variable order, and choose it by optimising over the causal graph \citep{kissmann-hoffmann-jair2014}. Encodings over multi-valued variables
+\citep{huang-et-al-jair2012,robinson-et-al-icaps2009} are close to encodings over FTS, whose factors replace variables
+after merge-and-shrink \citep{helmert-et-al-jacm2014,sievers-helmert-jair2021,torralba-sievers-ijcai2019}. Deordering and
+plan generalisation \citep{backstrom-jair1998,siddiqui-haslum-ai2012,muise-et-al-jair2016,kambhampati-kedar-aij1994}
+compute the orderings a plan needs; landmark and goal orderings
+\citep{hoffmann-et-al-jair2004,richter-et-al-aaai2008,koehler-hoffmann-jair2000} hold in every plan; CEGAR also uses
+abstract plans \citep{seipp-helmert-jair2018}. Linear ordering and minimum feedback arc set (FAS) are NP-hard
+\citep{karp-1972,marti-reinelt-2011}, also on Eulerian digraphs \citep{perrot-pham-ac2015}, with exact methods by cutting
+planes \citep{groetschel-et-al-or1984} and constraint generation \citep{baharev-et-al-jea2021}; weighted linear ordering
+generalises Kemeny rank aggregation \citep{dwork-et-al-www2001}.
 
 \section{Preliminaries}\label{sec:prelim}
 
@@ -134,13 +127,9 @@ X\rangle$ keeps the factors in $X$. The \emph{product} $\Pi(X)$ is the explicit 
 $\prod_{f \in X} S_f$ with the componentwise transitions; $\Theta|_X$ and the one-factor FTS with factor $\Pi(X)$
 have the same plans.
 
-For a factor $f$ and a label $\ell$ let $T_f(\ell) = \{(s,t) \mid (s,\ell,t) \in T_f\}$ and
-\begin{align*}
-\app_f(\ell) &= \{s \mid (s,t) \in T_f(\ell)\},\\
-\slp_f(\ell) &= \{s \mid (s,s) \in T_f(\ell)\},\\
-\src_f(\ell) &= \{s \mid (s,t) \in T_f(\ell), s \neq t\},\\
-\tgt_f(\ell) &= \{t \mid (s,t) \in T_f(\ell), s \neq t\}.
-\end{align*}
+For a factor $f$ and a label $\ell$ let $T_f(\ell) = \{(s,t) \mid (s,\ell,t) \in T_f\}$, $\app_f(\ell)$ its source
+states, $\slp_f(\ell) = \{s \mid (s,s) \in T_f(\ell)\}$, and $\src_f(\ell)$ and $\tgt_f(\ell)$ the sources and targets of its
+transitions with $s \neq t$.
 $\ell$ is \emph{irrelevant} in $f$ if $T_f(\ell) = \{(s,s) \mid s \in S_f\}$; $\rel(\ell)$ is the set of
 factors in which it is not. $\ell$ \emph{moves} $f$ if $\src_f(\ell) \neq \emptyset$ and \emph{has a
 precondition on} $f$ if $\app_f(\ell) \neq S_f$; $\pre(\ell)$ is the set of the latter factors. A label that
@@ -153,13 +142,11 @@ Label $a$ \emph{interferes with} $b$ if for some $f \in \rel(a) \cap \rel(b)$, (
 \neq \emptyset$ or (ii)~$\slp_f(a) \cap \src_f(b) \neq \emptyset$.
 \end{definition}
 
-Support is the enabling relation used by \citet{balyo-ictai2013}. Interference captures when executing $a$
-and then $b$ cannot be swapped: in (i) $a$ may enable $b$ by a move, in (ii) $b$ may move $f$ away from a
-state in which $a$ applies without moving, i.e.\ $b$ may disable $a$. Unlike the symmetric dependency
-relation of partial-order reduction \citep{wehrle-helmert-icaps2012}, it is one-sided, like Lipton's left and right
-movers \citep{lipton-cacm1975}: it concerns the order in which two labels are executed (Lemma~\ref{lem:commute}).
+Support is the enabling relation of \citet{balyo-ictai2013}. Interference means that $a\,b$ may not be swappable: $a$
+may enable $b$ (i), or $b$ may disable $a$ (ii); unlike the symmetric dependency of partial-order reduction
+\citep{wehrle-helmert-icaps2012} it is one-sided, like Lipton's movers \citep{lipton-cacm1975}.
 
-\section{Steps, Horizons and Their Complexity}\label{sec:steps}
+\section{Steps, Horizons, Abstractions and Transformations}\label{sec:steps}
 
 A \emph{label order} is a strict total order $\prec$ on $\Lab$. A \emph{step} under $\prec$ is a sequence
 $\ell_1 \prec \dots \prec \ell_k$ with $k \geq 0$; it is empty for $k=0$. A plan is \emph{executable in $H$
@@ -173,11 +160,45 @@ initial state is a goal state.
 \end{assumption}
 
 R$^2\exists$-step plans \citep{balyo-ictai2013} are by definition plans executable in $H$ steps for the
-ranking of the actions, and our micro-step encoding, in which a time step selects a set of labels that fire in
-$\prec$ order through intermediate factor states, is designed to satisfy Assumption~\ref{ass:encoding}. We use
-the assumption as the interface between order and encoding and rely on nothing else in the theory. We do not prove
-here that the encodings used in our experiments satisfy it: every plan they returned was validated, which confirms one
-direction on our runs, and the reported horizons rely on the other. A solver that tries the horizons $0, 1, 2, \dots$
+ranking of the actions. Our \emph{micro-step encoding} has, for each time step $t \leq H$, a variable $x_{\ell,t}$ per label
+(``$\ell$ fires in step $t$'') and, per factor $f$, a sequence of layers of state variables $y^{f}_{t,0}, \dots,
+y^{f}_{t,k_f}$ with an exactly-one constraint per layer, one layer after each label relevant in $f$ in $\prec$ order;
+$y^f_{t,k_f}$ is $y^f_{t+1,0}$. For the $i$-th relevant label $\ell$ of $f$: if $x_{\ell,t}$, the pair of layers $(i-1, i)$
+is a transition of $T_f(\ell)$; otherwise layer $i$ equals layer $i-1$. Layer $y^f_{1,0}$ is $s^0_f$ and the last layer of
+step $H$ lies in $S^\star_f$.
+
+\begin{proposition}\label{prop:encoding}
+The micro-step encoding satisfies Assumption~\ref{ass:encoding}.
+\end{proposition}
+\begin{proof}
+If $\pi = \sigma_1 \cdots \sigma_H$ with steps $\sigma_t$ is a plan, set $x_{\ell,t}$ iff $\ell \in \sigma_t$ and fill the layers
+of $f$ with the path of $\pi$ in $f$, keeping the state at labels that do not fire. Conversely, a model yields per step
+the set of fired labels; in $\prec$ order they form a step $\sigma_t$, and the layers of each factor $f$ form a path of
+$\sigma_1 \cdots \sigma_H$ in $f$ into $S^\star_f$, since non-fired and irrelevant labels leave $f$ unchanged. As validity
+decomposes, $\sigma_1 \cdots \sigma_H$ is a plan.
+\end{proof}
+
+Our experiments use an optimised variant: consecutive relevant labels of a factor $f$ form a \emph{block} as long as no
+earlier block label interferes in $f$ with a later one ($\tgt_f(a) \cap \app_f(b) = \emptyset$ and $\slp_f(a) \cap \src_f(b)
+= \emptyset$); a block shares one start and one end layer $(s,t)$, and its clauses say: every firing label has $(s,t) \in
+T_f(\ell)$, $t \neq s$ needs a firing label with that real transition, and two firing labels with the same real transition
+$(s,t)$ exclude each other (the implementation exempts pairs that both self-loop at $t$, which cannot occur in a
+block).
+
+\begin{proposition}\label{prop:encoding-opt}
+The optimised encoding satisfies Assumption~\ref{ass:encoding}.
+\end{proposition}
+\begin{proof}
+It suffices that, for a block and a set $F$ of its labels fired in $\prec$ order from $s$, sequential execution can end in
+$t$ iff the block clauses allow $(s,t,F)$. Sequentially, if a fired $a$ moves to $u \neq s$, a later fired $b$ needs $u \in
+\app_f(b)$, so $a$ interferes with $b$; and a fired $c$ before $a$ that self-loops at $s$ has $s \in \slp_f(c) \cap
+\src_f(a)$. Hence either all fired labels self-loop at $s$ and $t = s$, or $F = \{a\}$ with $(s,t) \in T_f(a)$. The clauses
+allow the first case, and the second: with $t \neq s$ every fired label has the real transition $(s,t)$, and two of them
+exclude each other. The rest is as for
+Proposition~\ref{prop:encoding}.
+\end{proof}
+
+A solver that tries the horizons $0, 1, 2, \dots$
 stops at the \emph{optimal horizon}, the number of SAT calls (a proxy for runtime, as the order also affects the
 calls' difficulty)
 \[
@@ -189,7 +210,9 @@ calls' difficulty)
 \[
 \brk_\prec(\pi) = |\{ i < n \mid \ell_{i+1} = \ell_i \text{ or } \ell_{i+1} \prec \ell_i\}|
 \]
-counts the \emph{breaks}: a new step must start exactly where the sequence does not increase.
+counts the \emph{breaks}: a new step must start exactly where the sequence does not increase. The empty sequence needs
+$0$ steps; we set $\brk_\prec(\varepsilon) = 0$, and sums of the form $\sum (1 + \brk_\prec(\cdot))$ range over non-empty
+sequences.
 
 \subsection{Deorderings and the Horizon of a Plan}
 
@@ -213,7 +236,13 @@ them moves $f$; or (c)~$\ell_i = \ell_j$; closed transitively.
 $D_\pi$ is a deordering of $\pi$.
 \end{lemma}
 \begin{proof}
-See the supplementary material.
+Let $\omega$ be a linearisation, $f$ a factor and $q^f$ the path of $\pi$ in $f$. The occurrences that move $f$
+form a chain of $D_\pi$ by (a), so $\omega$ contains them in the order of $\pi$. Between two consecutive movers,
+and before the first and after the last one, $q^f$ is constant, say $q$. By (b), every occurrence that has a
+precondition on $f$ and lies between two consecutive movers in $\pi$ stays between them in $\omega$, and it uses
+a self-loop at $q$ in $\pi$. Every other occurrence is irrelevant in $f$ and has a self-loop at every state.
+Hence $\omega$ has a path in $f$ ending in $q^f_n \in S^\star_f$, and since validity decomposes, $\omega$ is a
+plan.
 \end{proof}
 
 $D_\pi$ is conservative: movers are determined per label, so a label that moves $f$ somewhere counts as a mover
@@ -231,7 +260,18 @@ and, for each label, fires its earliest unfired occurrence if all $D$-predecesso
 fired. Repeating sweeps until all occurrences are fired takes exactly $\hor^D_\prec(\pi)$ sweeps.
 \end{proposition}
 \begin{proof}
-See the supplementary material.
+Each sweep fires distinct labels in increasing order, each after its predecessors, so the sweeps form a
+linearisation of $D$ executable in as many steps as there are sweeps. Each sweep fires at least one
+occurrence, since a $D$-minimal unfired occurrence is the earliest unfired occurrence of its label (as $D$
+orders the occurrences of a label) and is ready, so the sweeps terminate; as they form a linearisation, their number is at least $\hor^D_\prec(\pi)$.
+Conversely, let $S_1, \dots, S_H$ be the sets of occurrences in the steps of an optimal linearisation and $G_m$
+the set fired by the first $m$ sweeps. We show $S_1 \cup \dots \cup S_m \subseteq G_m$ by induction on $m$. Let
+$o_1, \dots, o_r$ be the occurrences of $S_m$ in step order; their labels increase in $\prec$, and the
+predecessors of $o_j$ lie in $S_1 \cup\dots\cup S_{m-1} \cup \{o_1,\dots,o_{j-1}\}$. When sweep $m$ visits the
+label of $o_j$, all of these are fired: those in earlier steps by induction on $m$, the others by induction on
+$j$, since their labels are visited earlier in the sweep. If $o_j$ is not yet fired, every earlier occurrence
+of its label is a predecessor and fired, so $o_j$ is the earliest unfired occurrence of its label and is fired.
+Hence $G_H$ contains all occurrences.
 \end{proof}
 
 \subsection{Evaluating a Fixed Order}
@@ -247,7 +287,7 @@ For a single explicit transition system, the optimal horizon under a fixed order
 Let $\Theta$ have a single factor $f$. For a fixed order $\prec$, $\hor^*_\prec(\Theta)$ is the distance from
 $(s^0_f, \bot)$ to the set $S^\star_f \times (\Lab \cup \{\bot\})$ in the graph with nodes $S_f \times (\Lab \cup
 \{\bot\})$ and an arc $(s, p) \to (t, \ell)$ for every $(s, \ell, t) \in T_f$, of weight $0$ if $p \neq \bot$ and
-$p \prec \ell$, and $1$ otherwise. It is computed by 0-1 breadth-first search in time $O(|T_f| \cdot (|\Lab|+1))$.
+$p \prec \ell$, and $1$ otherwise. It is computed by 0-1 breadth-first search in time $O((|S_f| + |T_f|) \cdot (|\Lab|+1))$.
 \end{proposition}
 \begin{proof}
 A path from $(s^0_f, \bot)$ corresponds to a label sequence $\omega$ that is a path in $f$; its weight is $0$ if
@@ -282,6 +322,7 @@ one of $t_i, f_i$ (both need $u$) and then a literal label per clause; it exists
 \prod_f |S_f|$ (polynomially many bits), executable in that many steps under every order, so $\hor^*_\prec(\Theta)
 \leq K$ iff it is solvable.
 \end{proof}
+The binary case is plan existence in disguise and says nothing about orders; the unary case is the informative one.
 
 \subsection{Choosing an Order}
 
@@ -300,14 +341,17 @@ All hardness results hold already for a single factor with a single plan, except
 \emph{Membership.} (1): guess $\prec$ and run the sweeps of Proposition~\ref{prop:greedy}. (2): guess $\prec$, then
 use Proposition~\ref{prop:eval} for one factor and the membership arguments of Theorem~\ref{thm:eval} otherwise.
 
-\emph{Hardness} by reduction from FAS on Eulerian digraphs without loops, which is NP-hard \citep{perrot-pham-ac2015}.
-Let $G = (V, E)$ be such a digraph. Each weakly connected component of $G$ is Eulerian and has an Eulerian circuit;
+\emph{Hardness} by reduction from FAS on Eulerian digraphs, which is NP-hard \citep{perrot-pham-ac2015}. Loops lie in every FAS, so we may assume w.l.o.g.\ that there are none (removing them keeps the digraph Eulerian and lowers $k$ by their number); parallel arcs are allowed. Let $G = (V, E)$ be such a
+digraph without loops; isolated vertices do not affect the FAS and are removed. Each remaining weakly connected component of $G$ is Eulerian and has an Eulerian circuit;
 write the circuit of the $i$-th component as a vertex sequence starting and ending in the same vertex, and let $\omega
 = \ell_1\dots\ell_n$ be the concatenation of these sequences. The consecutive pairs of $\omega$ are the arcs of $G$ plus
 one pair from each component to the next one; $\omega$ has no two equal consecutive labels, since $G$ has no loops and
-consecutive circuits lie in different components. The additional pairs lie on no cycle, so by
-Proposition~\ref{prop:decompose} (Section~\ref{sec:framework}) $\min_\prec \brk_\prec(\omega)$ equals the minimum FAS
-of $G$. Let $\Theta$ have labels $V$ and one factor $f$ with states $\{0,\dots,n\}$, initial state $0$, goal states
+consecutive circuits lie in different components. The additional pairs lie on no cycle: they lead from one weakly connected component to the next.
+An order that lists the components of $G$ in circuit order, each internally in an optimal order, therefore violates
+none of them, and every order violates at least a minimum FAS of $G$ (the arcs of $G$ it violates form a FAS). The
+circuits traverse every arc once, so $\W_\omega(a,b)$ is the number of arcs from $a$ to $b$ in $G$, plus one for a
+junction pair, and the breaks of $\omega$ under $\prec$ are exactly the arcs of $G$ (with multiplicity) and junction pairs
+it violates; hence $\min_\prec \brk_\prec(\omega)$ equals the minimum FAS of $G$. Let $\Theta$ have labels $V$ and one factor $f$ with states $\{0,\dots,n\}$, initial state $0$, goal states
 $\{n\}$, and a transition $(i-1, \ell_i, i)$ for every $i$. In state $i-1$ only $\ell_i$ is applicable, so $\omega$ is
 the unique plan; all its occurrences move $f$, so $D_\omega$ is a chain by (a), and $\hor_\prec(\omega) =
 \hor^*_\prec(\Theta) = 1 + \brk_\prec(\omega)$. Hence some order achieves $\hor_\prec(\omega) \leq k$, or
@@ -315,14 +359,15 @@ $\hor^*_\prec(\Theta) \leq k$, iff $G$ has a FAS of size at most $k-1$. PSPACE-h
 the reduction in Theorem~\ref{thm:eval}, which works for every order.
 \end{proof}
 
-The hardness is inherited from FAS even for a known, unique plan. For a known plan with a total deordering, an
-$\alpha$-approximation of FAS \citep{even-et-al-algorithmica1998} gives horizon $1 + \alpha \mathrm{OPT} \leq \alpha(1 +
-\mathrm{OPT})$; inapproximability does not transfer (the additive $1$ hides $\mathrm{OPT} = 0$), and nothing transfers to
-general deorderings or to $\hor^*_\prec(\Theta)$.
+The hardness is inherited from FAS even for a known plan. In the other direction, for a known plan with a total deordering,
+choosing an order is FAS on the multigraph $\W_\omega$ (Equation~\eqref{eq:breaks}, as $\eq(\omega)$ does not depend on
+$\prec$), so FAS approximation algorithms \citep{even-et-al-algorithmica1998} apply to it directly.
 
 \subsection{Abstractions}
 
 Abstractions bound the optimal horizon from below under every order, and some of them determine it.
+
+A set $X \subseteq \F$ is \emph{causally closed} if it contains every causal-graph predecessor of its members; the \emph{causal closure} of $Y \subseteq \F$ is the smallest causally closed superset, $Y$ with all its causal-graph ancestors.
 
 \begin{proposition}\label{thm:abstraction}
 For every order $\prec$ and $X \subseteq Y \subseteq \F$: $\hor^*_\prec(\Theta|_X) \leq \hor^*_\prec(\Theta|_Y) \leq
@@ -335,30 +380,106 @@ not depend on the factors; this gives the inequalities. For the equality, take a
 steps and drop the labels that move no factor of $X$; they only self-loop in $X$, so the result is still a plan of
 $\Theta|_X$, and it is still executable in $H$ steps. Every remaining label moves a factor of $X$, so by the closure
 condition it has preconditions only on factors in $X$: in every factor $h \notin X$ it has a transition from every
-state. As no factor outside $X$ is a goal factor, the sequence has a path into the goal states of every factor and is a
+state (also where it is nondeterministic, since $h$ is not a goal factor, so every state of $h$ is a goal state). As no factor outside $X$ is a goal factor, the sequence has a path into the goal states of every factor and is a
 plan of $\Theta$.
 \end{proof}
 
-The closure in the equality is the relevance analysis of the causal graph \citep{helmert-jair2006}; in typical
-tasks it keeps almost all factors, so the exact abstraction is usually close to the task itself. The equality motivates
-including ancestors in the goal chains (Section~\ref{sec:gc}), which use much smaller abstractions, one or two goal
-factors with ancestors up to a depth $d$ and a size bound. For those, the proposition only gives $\hor^*_\prec(\Theta|_X)
-\leq \hor^*_\prec(\Theta)$, and the labels outside the abstraction can decide the horizon.
+The closure is the relevance analysis of the causal graph \citep{helmert-jair2006} and on 75\% of the shrunk development tasks of Section~\ref{sec:eval} (576 IPC tasks used for design) the closure of the goal factors is the whole FTS; the generators of Section~\ref{sec:gc} use much smaller abstractions, for which only the inequality holds and the labels outside the
+abstraction can decide the horizon.
 
 \begin{proposition}\label{prop:separation}
-For every $n \geq 1$ there is an FTS with $n+1$ factors, a goal factor $g$ with causal-graph predecessor $h_1$, and two
+For every $n \geq 2$ there is an FTS with $n+1$ factors, a goal factor $g$ with causal-graph predecessor $h_1$, and two
 orders $\prec_1, \prec_2$ such that $\hor^*_{\prec_i}(\Theta|_{\{g,h_1\}}) = 1$ for both, $\hor^*_{\prec_1}(\Theta) = 1$
 and $\hor^*_{\prec_2}(\Theta) = n$.
 \end{proposition}
-\begin{proof}(Sketch.) Chain factors $h_n \to \dots \to h_1 \to g$ with labels $y_i$ setting $h_i$ given $h_{i+1}$; every plan
-contains $y_n \cdots y_1 a$ as first occurrences, which has $n-1$ breaks under $y_1 \prec \dots \prec y_n \prec a$, while
-the abstraction ignores $y_2, \dots, y_n$. Full proof in the supplement.
+\begin{proof}
+Let $g, h_1, \dots, h_n$ have states $\{0,1\}$, initial state $0$, and goal state $1$ for $g$ only. Label $y_i$ has the
+transitions $(0,1), (1,1)$ in $h_i$ and, for $i < n$, only $(1,1)$ in $h_{i+1}$; $a$ has $(0,1), (1,1)$ in $g$ and only $(1,1)$
+in $h_1$; all labels are irrelevant elsewhere. Every plan contains the first occurrences of $y_n, \dots, y_1, a$ in this
+order, and $y_n \cdots y_1 a$ is a plan. In $\Theta|_{\{g,h_1\}}$, $y_1$ has no precondition and $y_1 a$ is a plan. Let
+$\prec_1$ be $y_n \prec \dots \prec y_1 \prec a$ and $\prec_2$ be $y_1 \prec \dots \prec y_n \prec a$. Both have $y_1 \prec a$,
+so the abstraction needs one step. Under $\prec_1$, $y_n \cdots y_1 a$ is one step. Under $\prec_2$, the steps of any plan
+restrict to steps of its subsequence $y_n \cdots y_1$, which has $n-1$ breaks, so at least $n$ steps are needed, and
+$y_n \cdots y_1 a$ achieves $n$.
+\end{proof}
+The labels outside the abstraction $\{g, h_1\}$ decide the horizon. An objective that minimises the breaks of one plan per abstraction, as the generators of Section~\ref{sec:gc} do, is thus a heuristic surrogate: it minimises an
+upper bound on the abstractions' optimal horizons, which bound $\hor^*_\prec(\Theta)$ from below.
+
+\subsection{Transformations}\label{sec:transform}
+
+The planner searches the FTS after a transformation, so a transformation changes both the optimal horizon and the input
+of an order generator. Three kinds matter here. \emph{Shrinking} a factor $f$ by a surjective map
+$\alpha: S_f \to S'_f$ replaces it by the factor with transitions $\{(\alpha(s), \ell, \alpha(t)) \mid (s,\ell,t) \in
+T_f\}$, initial state $\alpha(s^0_f)$ and goal states $\alpha(S^\star_f)$; $\alpha$ is a \emph{goal-respecting
+bisimulation} if $\alpha(s) = \alpha(t)$ implies that $s \in S^\star_f$ iff $t \in S^\star_f$, and that for every $(s, \ell,
+s') \in T_f$ there is $(t, \ell, t') \in T_f$ with $\alpha(t') = \alpha(s')$. \emph{Label reduction} replaces two labels
+$\ell_1, \ell_2$ that are \emph{combinable for} $f$, i.e.\ $T_g(\ell_1) = T_g(\ell_2)$ for every factor $g \neq f$, by one
+label $\ell$ with $T_f(\ell) = T_f(\ell_1) \cup T_f(\ell_2)$ and $T_g(\ell) = T_g(\ell_1)$ for $g \neq f$; this is exact
+generalised label reduction \citep{sievers-et-al-aaai2014} (all labels have cost one here, so no cost condition is
+needed). An order $\prec$ of $\Lab$ is \emph{induced} by an order $\prec'$ of the reduced labels $\Lab' = (\Lab \setminus
+\{\ell_1, \ell_2\}) \cup \{\ell\}$ if the two agree on $\Lab \setminus \{\ell_1, \ell_2\}$ and, for every other label
+$x$ and $i = 1, 2$, $x \prec \ell_i$ iff $x \prec' \ell$; so $\ell_1$ and $\ell_2$ are adjacent, in either order, at the
+place of $\ell$. \emph{Pruning} removes transitions, and possibly labels left without any transition; orders are then
+restricted to the remaining labels.
+
+\begin{proposition}\label{prop:transform}
+Let $\Theta'$ be obtained from $\Theta$ by one of the following operations.
+(1)~Shrinking a factor: $\hor^*_\prec(\Theta') \leq \hor^*_\prec(\Theta)$ for every order $\prec$, with equality if the
+map is a goal-respecting bisimulation.
+(2)~Reducing two combinable labels: $\hor^*_\prec(\Theta) \leq \hor^*_{\prec'}(\Theta')$ for every order $\prec'$ of the
+reduced labels and every order $\prec$ it induces, and the inequality can be strict.
+(3)~Pruning transitions: $\hor^*_\prec(\Theta) \leq \hor^*_\prec(\Theta')$ for every order $\prec$.
+Hence shrinking never raises the smallest optimal horizon over all orders, and label reduction and pruning never lower it.
+\end{proposition}
+\begin{proof}
+(1)~$\alpha$ maps every path of $f$ to a path of the shrunk factor with the same labels, from $\alpha(s^0_f)$ and into
+$\alpha(S^\star_f)$ if the path ends in $S^\star_f$; the other factors are unchanged and validity decomposes, so every plan of
+$\Theta$ is a plan of $\Theta'$. Whether a label sequence is executable in $H$ steps depends only on the sequence and the
+order. For the equality, let $\alpha(s^0_f) = a_0 \xrightarrow{\ell_1} a_1 \cdots \xrightarrow{\ell_n} a_n \in
+\alpha(S^\star_f)$ be a path of the shrunk factor. By induction there are concrete states $s_0 = s^0_f, s_1, \dots, s_n$ with
+$\alpha(s_i) = a_i$ and $(s_{i-1}, \ell_i, s_i) \in T_f$: the abstract transition $(a_{i-1}, \ell_i, a_i)$ stems from some
+$(s, \ell_i, s')$ with $\alpha(s) = a_{i-1} = \alpha(s_{i-1})$ and $\alpha(s') = a_i$, and bisimulation gives $(s_{i-1},
+\ell_i, s_i)$ with $\alpha(s_i) = a_i$. As $\alpha^{-1}(a_n) \cap S^\star_f \neq \emptyset$ and $\alpha$ is goal-respecting,
+$s_n \in S^\star_f$. So both FTS have the same plans.
+(2)~Let a plan of $\Theta'$ be executable in $H$ steps under $\prec'$, along states $q_0, \dots, q_m$. A step contains
+$\ell$ at most once; where it occurs, factor $f$ takes a transition $(s,t) \in T_f(\ell_1) \cup T_f(\ell_2)$, say in
+$T_f(\ell_i)$, and every other factor $g$ a transition of $T_g(\ell) = T_g(\ell_i)$. Replacing that occurrence by $\ell_i$
+keeps the state sequence, so the result is a plan of $\Theta$; each step stays increasing under every induced $\prec$, since
+only one of $\ell_1, \ell_2$ occurs in it, at the place of $\ell$. Strictness: one factor with states $0, 1, 2$, initial
+state $0$, goal $\{2\}$, $T(\ell_1) = \{(0,1)\}$, $T(\ell_2) = \{(1,2)\}$ (with a single factor any two labels are
+combinable). Under the induced order $\ell_1 \prec \ell_2$ the plan $\ell_1\ell_2$ is one step, while every plan of
+$\Theta'$ is $\ell\,\ell$ and needs two (under the other induced order both need two).
+(3)~Every plan of $\Theta'$ is a plan of $\Theta$.
 \end{proof}
 
-Here $y_2,\dots,y_n$ lie outside the abstraction, so only their placement decides; in this example relaxed layers
-($y_n$ in layer~0, $y_{n-1}$ in layer~1, \dots) place them correctly, though not in general. The goal-chain objective is thus a heuristic surrogate: it minimises
-the breaks of one plan per abstraction, an upper bound on the abstractions' optimal horizons, which bound
-$\hor^*_\prec(\Theta)$ from below.
+Without bisimulation, (1) can be strict: in the example of~(2) under $\ell_2 \prec \ell_1$, $\Theta$ needs two steps, and merging its states $0$ and $1$ gives a task with the one-step plan $\ell_2$. If
+in~(2) also $T_f(\ell_1) = T_f(\ell_2)$, then $\ell_2$ is a copy of $\ell_1$ (identical transitions in every factor; Section~\ref{sec:copies} adds such copies on purpose),
+and label reduction undoes the copy; the example with identical transitions $\{(0,1), (1,2)\}$ for both labels shows the
+loss: $\ell_1\ell_2$ is one step, $\ell\,\ell$ two.
+
+\emph{Merging} two factors, i.e.\ replacing them by their product, leaves the plans unchanged (Section~\ref{sec:prelim}),
+so it changes the optimal horizon under no order; in merge-and-shrink, merging is followed by shrinking of the product,
+which falls under~(1), as does the elimination rule of \citet{haslum-ijcai2007}, which maps all states of a factor to one. Merging does, however, change the input of an order generator (the causal graph, the factors an abstraction can contain).
+
+The transformation of our FTS experiments, \emph{shr}, repeats the following until nothing changes: exact label
+reduction to a fixpoint (the implementation reduces whole classes of combinable labels, a sequence of pairwise
+reductions; composing the induced orders gives an order of the original labels that keeps each reduced class contiguous,
+which suffices for the inequality of~(2)), shrinking of every factor by weak
+bisimulation, and the removal of irrelevant factors (every state a goal state, every label a self-loop at every state)
+and of labels irrelevant in every factor. In addition it removes unreachable states, states from which no goal state
+is reachable, and labels without transitions, and, if exactly one factor $g$ is a goal factor, two sets of transitions of $g$: those that leave a
+goal state for another state, and the self-loops at goal states of the labels all of whose transitions in $g$ start in
+goal states. \emph{Weak bisimulation} \citep{torralba-sievers-ijcai2019} treats the labels relevant only in $f$ as silent
+and merges states that behave alike up to paths of silent labels; it is a map as in~(1) (the shrunk factor is exactly the image under $\alpha$; a silent transition inside a class becomes a self-loop) but in general not a
+goal-respecting bisimulation, so only the inequality of~(1) holds, and plans are mapped back by plan reconstruction,
+which inserts paths of silent labels. The removals do not change the optimal horizon: unreachable and dead-end states
+lie on no plan; dropping an irrelevant factor changes no plan, and an irrelevant label can be deleted from every plan without adding a break (if $a \prec x \prec b$ then $a \prec b$); and the goal pruning keeps, of every
+plan, the prefix up to the first goal state of $g$, which is a plan with no more steps and uses no pruned transition,
+since all other factors are not goal factors. So within shr label reduction can raise the optimal horizon and
+shrinking can lower it. The horizon we measure is that of the transformed task; a reconstructed plan can need more
+steps on the original task. For the generators shr matters in a further way: products of shrunk factors are smaller,
+so the generators of Section~\ref{sec:gc}, which search products of factors up to a state bound, can use larger factor sets. Section~\ref{sec:shr}
+measures both effects.
 
 \section{A Framework for Label Orders}\label{sec:framework}
 
@@ -384,16 +505,13 @@ for every order $\prec$ of a set $V$ containing all labels of the $\omega_j$,
 \begin{equation}\label{eq:objective}
 \cost_\W(\prec) = \sum_j \mu_j \brk_\prec(\omega_j) - \sum_j \mu_j \eq(\omega_j),
 \end{equation}
-where the last sum does not depend on $\prec$. The optimal solutions of WLO are thus exactly the orders minimising the
-weighted number of breaks of the evidence sequences; this is the objective of every evidence-based generator. For a
-single plan, the generator computes its sequence-optimal order. WLO is NP-hard \citep{karp-1972,marti-reinelt-2011},
-and by the proof of Theorem~\ref{thm:hard} it remains so for weights that stem from a single sequence.
+where the last sum does not depend on $\prec$: optimal WLO solutions are exactly the orders minimising the weighted
+breaks of the evidence. WLO is NP-hard \citep{karp-1972,marti-reinelt-2011}, also for weights from a single sequence
+(Theorem~\ref{thm:hard}).
 
-\paragraph{Step 2: decomposition.} A generator computes one precedence graph for the whole task, so in
-principle it faces one large WLO instance. It is, however, only hard where the evidence contradicts itself. Let
-$G_\W = (V, \{(a,b) \mid \W(a,b) > 0\})$ and let $C_1,\dots,C_m$ be its strongly connected components; labels on
-no cycle are singleton components. The following decomposition is folklore for the linear ordering problem
-\citep{groetschel-et-al-or1984,marti-reinelt-2011}; we state it because the rest of the framework builds on it.
+\paragraph{Step 2: decomposition.} The one WLO instance of a task is hard only where the evidence contradicts itself.
+Let $C_1,\dots,C_m$ be the strongly connected components of $G_\W = (V, \{(a,b) \mid \W(a,b) > 0\})$; the following is
+folklore \citep{groetschel-et-al-or1984,marti-reinelt-2011}.
 
 \begin{proposition}\label{prop:decompose}
 Let $o_i$ be an optimal order of $C_i$ for $\W|_{C_i}$, $i = 1,\dots,m$, and let $C_{\tau(1)},\dots,C_{\tau(m)}$
@@ -401,69 +519,90 @@ be any topological order of the condensation of $G_\W$. Then the concatenation $
 o_{\tau(m)}$ is an optimal order of $V$ for $\W$, and the optimal cost is $\sum_i \cost_{\W|_{C_i}}(o_i)$.
 \end{proposition}
 \begin{proof}
-The cost of any order $\prec$ of $V$ splits into the cost of the arcs inside components and the cost of the
-arcs between them. The former is at least $\sum_i \cost_{\W|_{C_i}}(o_i)$, since $\prec$ restricted to $C_i$ is
-an order of $C_i$. The concatenation attains this bound inside the components, and it violates no arc between
-components, because every such arc leads from a component to a later one in the topological order.
+Every arc between two components goes forward in the topological order, so the concatenation violates only arcs inside
+components and costs $\sum_i \cost_{\W|_{C_i}}(o_i)$. Conversely, every order $\prec$ of $V$ restricts to orders
+$\prec|_{C_i}$ of the components, and $\cost_\W(\prec) \geq \sum_i \cost_{\W|_{C_i}}(\prec|_{C_i}) \geq \sum_i
+\cost_{\W|_{C_i}}(o_i)$, since the arcs inside the $C_i$ are disjoint subsets of all arcs and each $o_i$ is optimal.
 \end{proof}
 
-If $G_\W$ is acyclic, every component is a single label and every topological order of $G_\W$ is optimal with
-cost $0$. Otherwise only the cyclic components, where the evidence contradicts itself, need to be optimised,
-each on its own. We model them as MaxSAT problems.
+So only cyclic components need to be optimised, each on its own; an acyclic $G_\W$ has cost $0$.
 
-\paragraph{WLO as MaxSAT.} For a component $C = \{v_1,\dots,v_{n_C}\}$ and $i < j$, a variable $x_{ij}$ states
-$v_i \prec v_j$; let $\before(v_i,v_j) = x_{ij}$ and $\before(v_j,v_i) = \neg x_{ij}$. The hard clauses
-\[
-\neg x_{ij} \vee \neg x_{jh} \vee x_{ih}, \qquad x_{ij} \vee x_{jh} \vee \neg x_{ih} \qquad (i<j<h)
-\]
-exclude cyclic triples; a tournament without 3-cycles is a strict total order, so the models of the hard
-clauses are exactly the orders of $C$. For every arc $(a,b)$ with $a,b \in C$ and $\W(a,b) > 0$ there is a soft
-unit clause $\before(a,b)$ with weight $\W(a,b)$. A model of minimum falsified weight is an optimal order, and the
-falsified weight is its cost. This is the standard transitivity formulation; it has $\binom{n_C}{2}$ variables
-and $2\binom{n_C}{3}$ hard clauses.
+\paragraph{WLO as MaxSAT.} For a component $C$, variables $x_{ab}$ (``$a \prec b$'') for $a < b$, where $<$ is the order of the label identifiers, with hard transitivity
+clauses over all triples encode exactly the orders of $C$; a soft unit clause $\before(a,b)$ of weight $\W(a,b)$ per arc, where $\before(a,b)$ is the literal $x_{ab}$ for $a < b$ and $\neg x_{ba}$ otherwise,
+makes the minimum falsified weight the WLO cost (the standard formulation, $\binom{|C|}{2}$ variables).
 
-\paragraph{Implementation remark.} MaxSAT runs under resource limits, and components of more than 150 labels get
-the order of \citet{eades-et-al-ipl1993}; optimality statements hold for components solved optimally. For GC2D on
-1\,499 IPC tasks, only 4 of 1\,038 cyclic components exceed 150 labels and 29 calls hit a limit.
+\paragraph{Implementation remark.} Every component first gets the order of \citet{eades-et-al-ipl1993} improved by insertion moves; MaxSAT (kissat calls with a cardinality bound in C++, RC2 \citep{ignatiev-et-al-jsat2019} in the Python reimplementation used for screening and chain statistics) then lowers its cost bound step by step under resource limits, keeping the best order found; components of more than 150 labels (4 of 1\,038 cyclic components in our experiments) keep the first order.
 
-\paragraph{Step 3: using the remaining freedom.} Proposition~\ref{prop:decompose} allows \emph{any} topological
-order of the components; unrelated components, e.g.\ the labels of two unrelated goals, can be arranged arbitrarily at
-equal cost, but the arrangement matters for plans outside the evidence. A generator therefore defines a
-\emph{priority key} $\kappa: V \to \mathbb{N}$ (by default the label identifier) and arranges the components by Kahn's
-algorithm \citep{kahn-cacm1962}: among the components whose predecessors are placed, the one with the smallest key
-$\kappa(C) = \min_{\ell \in C} \kappa(\ell)$ comes next. The result is still optimal for WLO.
+\paragraph{Step 3: using the remaining freedom.} Proposition~\ref{prop:decompose} allows any topological order of the
+components, and the arrangement matters for plans outside the evidence; a generator therefore arranges the components by
+Kahn's algorithm \citep{kahn-cacm1962}, choosing among the ready components the one with the smallest key $\kappa(C) =
+\min_{\ell \in C} \kappa(\ell)$ for a \emph{priority key} $\kappa: V \to \mathbb{N}$ (by default the label identifier). Merging the inner orders of independent components in any interleaving is equally optimal for WLO; a key by
+relative position in the evidence sequences, which interleaves independent sequences, needed 2.3\% more steps in the offline screening of Section~\ref{sec:eval}, so the key of Section~\ref{sec:gc} keeps sequences
+contiguous.
 
 \paragraph{Step 4: labels without evidence.} The labels $\Lab \setminus V$ that occur in no evidence sequence are
-inserted by a \emph{placement rule} $P$ (Section~\ref{sec:gc}; slot insertion into a reference order is defined in the
-supplement); this does not change the cost, which involves only $V$.
+inserted by a \emph{placement rule} $P$ (Section~\ref{sec:gc}); this does not change the cost, which involves only $V$.
 
-\paragraph{Summary.} A generator $\langle V, \W, \kappa, P\rangle$ is given by the labels $V$ of its evidence, the
-precedence graph $\W$, the key $\kappa$ and the placement rule $P$. Its order is obtained by (a)~computing the strongly
-connected components of $G_\W$ \citep{tarjan-sicomp1972}, (b)~ordering each cyclic component by MaxSAT, (c)~arranging
-the components by Kahn's algorithm with key $\kappa$, and (d)~inserting $\Lab \setminus V$ by $P$.
+\paragraph{Summary.} A generator $\langle V, \W, \kappa, P\rangle$ computes the components of $G_\W$
+\citep{tarjan-sicomp1972}, orders each cyclic one by MaxSAT, arranges them by Kahn's algorithm with key $\kappa$, and
+inserts $\Lab \setminus V$ by $P$.
 
 \subsection{Baselines}\label{sec:topo}
 
-The orders of the literature linearise a relation without weights: the \emph{input} order (label identifiers), the
-\emph{disabling graph} \citep{rintanen-et-al-aij2006} ($b$ before $a$ if $a$ can move a factor out of a state where $b$
-applies) and the \emph{topological ranking} \citep{balyo-ictai2013} (depth-first post-order over supporters, ignoring arcs
-that close a cycle). Our \emph{relaxed layer} $\lambda(\ell)$ is the pass of a relaxed reachability analysis, in the
-spirit of relaxed planning graphs \citep{hoffmann-nebel-jair2001}, in which $\ell$ first becomes applicable in all
-factors, with reached states never removed ($\lambda(\ell) = \infty$ if never). As any order can trivially be produced by
-the framework, we treat these orders as baselines rather than instances; exact definitions are in the supplement.
+We compare with four baselines (Table~\ref{tab:topo}): the \emph{input} order, the \emph{disabling graph}
+\citep{rintanen-et-al-aij2006}, the \emph{topological ranking} \citep{balyo-ictai2013}, and our \emph{relaxed layers}
+$\lambda(\ell)$, the pass of a relaxed reachability analysis in which $\ell$ first becomes applicable ($\infty$ if never).
+Any order can trivially be produced by the framework, so we treat them as baselines rather than instances.
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{P{1.75cm}P{2.45cm}P{3.1cm}}
+\toprule
+order & relation $E$ & linearisation \\
+\midrule
+input & $\emptyset$ & label identifier \\
+disabling graph \citep{rintanen-et-al-aij2006} & $(b,a)$ if $a$ disables $b$ & SCCs topologically, identifier inside and among them \\
+topological ranking \citep{balyo-ictai2013} & $(a,b)$ if $a$ supports $b$ & depth-first post-order, back arcs ignored \\
+relaxed layers (ours) & none (AND-OR reachability) & by layer, then identifier \\
+\bottomrule
+\end{tabular}
+\caption{Baseline orders. $a$ \emph{disables} $b$ if for some $f$, $a$ has a transition from a state in
+$\app_f(b)$ to a state outside $\app_f(b)$.}
+\label{tab:topo}
+\end{table}
+
+\paragraph{Relaxed layers.} This baseline is in the spirit of relaxed planning graphs
+\citep{hoffmann-nebel-jair2001}. Let $\mathit{Rch}_f = \{s^0_f\}$ for all $f$. In pass $i = 0, 1, \dots$, every
+label not yet layered with $\app_f(\ell) \cap \mathit{Rch}_f \neq \emptyset$ for all $f$ gets layer
+$\lambda(\ell) = i$; then all labels layered so far are visited in identifier order, and every transition $(s,t) \in
+T_f(\ell)$ with $s \in \mathit{Rch}_f$ adds $t$ to $\mathit{Rch}_f$ immediately. The passes end when no label is
+layered and no state is added; labels never layered get $\lambda(\ell) = \infty$. Because states are added
+immediately, layers can depend on the identifiers and are in general lower than the layers of a relaxed planning
+graph.
+
 
 Call $\Theta$ \emph{monotone} if every factor has states $\{0,1\}$ and no transition from $1$ to $0$, every label has the
 self-loop $(1,1)$ in every factor, every precondition set is $\{1\}$, and every goal set is $\{1\}$ or $\{0,1\}$: the atomic
 FTS of a delete-free STRIPS task, possibly with nondeterministic adds. After label reduction and shrinking an FTS is in
 general no longer monotone.
 
+On monotone tasks the relaxed-layer order allows a plan in one step whenever the task is solvable, the folklore
+behind relaxed planning graphs \citep{hoffmann-nebel-jair2001}:
 \begin{proposition}\label{prop:monotone}
 If $\Theta$ is monotone and solvable, the relaxed-layer order $\prec_\lambda$ (by $\lambda$, then identifier) satisfies
 $\hor^*_{\prec_\lambda}(\Theta) \leq 1$.
 \end{proposition}
+\begin{proof}
+Let $\omega$ be the labels with $\lambda(\ell) < \infty$ in $\prec_\lambda$ order, and execute it choosing the transition
+$(0,1)$ wherever a label has one. Pass $i$ of the analysis visits only labels with $\lambda \leq i$, so when $\ell$
+is executed, every factor whose state $1$ was reached before pass $\lambda(\ell)$ has value $1$ (values never drop);
+hence the preconditions of $\ell$, which are $1$-values reached before its pass, hold, and $\ell$ is applicable. The
+final state has value $1$ in every factor whose state $1$ the analysis reaches; as the analysis over-approximates
+reachability and $\Theta$ is solvable, this includes all goal factors. So $\omega$ is a plan with distinct labels,
+increasing in $\prec_\lambda$, i.e.\ one step.
+\end{proof}
 
-This is the folklore observation behind relaxed planning graphs \citep{hoffmann-nebel-jair2001} (all reachable actions,
-once each, in layer order); we include a proof in the supplement. The separation example is monotone.
 
 \section{Goal Chains}\label{sec:gc}
 
@@ -477,7 +616,8 @@ $X$. An \emph{abstract plan} for $X$ is a shortest path from the initial state t
 $\Pi(X)$ restricted to the labels in $\Lab_X$. It is a shortest plan of $\Theta|_X$, since the other labels only
 self-loop in $X$. We compute it by breadth-first search in $\Pi(X)$, generating only the states reachable from
 the initial state and trying the labels in identifier order. The search is aborted, with result \emph{too big},
-as soon as it has generated more than $N$ distinct states without reaching a goal state.
+as soon as it has generated more than $N$ distinct states (the initial state included) without reaching a goal
+state; a generated goal state ends the search before the count is checked.
 
 \paragraph{Factor sets: goal factors and their ancestors.} An abstract plan is informative only if $X$ contains a
 goal factor, and realistic only if $X$ also contains the factors that the labels moving the goal factor depend
@@ -517,8 +657,8 @@ the deeper abstractions. A counter sums the states generated by all searches so 
 goal-factor index), then pair chains. A goal chain with $d > 1$ and every pair chain is attempted only while the
 counter is below $B$; the check precedes the search, so the last search can exceed $B$. If a goal chain of depth $d
 > 1$ is not attempted, or has no abstract plan, the goal chain of depth~1 is computed instead, without the budget;
-a pair chain is omitted. Every goal factor therefore keeps its depth-1 goal chain, and the budget decides how much
-deeper information is added. With $d = 1$, $B$ has no effect.
+a pair chain is omitted (a depth-1 chain fails only if the search in $\Pi(\{g\})$ alone generates more than $N$ states). Every goal factor therefore keeps its depth-1 goal chain if one exists, and the budget decides how much
+deeper information is added. With $d = 1$, $B$ has no effect. Optionally, a \emph{time budget} $T$ stops the computation of further chains after $T$ seconds; goals without a chain are left to the placement (used on FDR tasks, Section~\ref{sec:fdr}).
 
 \paragraph{The generator.} Let $c^1, \dots, c^r$ be the chains (goal chains by goal-factor index, then pair
 chains), with positions $1, \dots, |c^j|$, and $M$ the length of the longest one. The goal-chain generator is the
@@ -527,61 +667,110 @@ chain, and the key
 \[
 \kappa_{GC}(\ell) = \min\{ j M + i \mid c^j_i = \ell \},
 \]
-the position of the first occurrence of $\ell$, chain by chain. By Equation~\eqref{eq:objective} it minimises
-$\sum_j \brk_\prec(c^j)$, the summed steps of one plan of each abstraction, which bounds
-$\sum_j \hor^*_\prec(\Theta|_{X_j})$ from above (Proposition~\ref{prop:eval} would compute the latter exactly). The
+the position of the first occurrence of $\ell$, chain by chain. Its precedence graph is $\W_{GC} = \sum_j \W_{c^j}$, the \emph{chain graph} $G_{\W_{GC}}$. By
+Equation~\eqref{eq:objective} it minimises $\sum_j \brk_\prec(c^j)$; the summed steps $\sum_j (1 + \brk_\prec(c^j))$ of one plan
+of each abstraction exceed this by the number of non-empty chains and bound $\sum_j \hor^*_\prec(\Theta|_{X_j})$ from above (Proposition~\ref{prop:eval} would compute the latter exactly). The
 key tends to keep chains together and in chain order; a label shared by several chains gets the key of its first
 chain, which can interleave chains.
 
-\paragraph{Guarantees.} For a goal factor $g$ let $\hat X_g$ be $g$ with all its causal ancestors. $\Theta$ is
+\paragraph{Placing the remaining labels.} The labels outside $V_C$ are placed by one of the following rules.
+\begin{itemize}
+\item \emph{Append}: after the order of $V_C$, by relaxed layer and then identifier.
+\item \emph{Layer insertion}: going through the order of $V_C$, immediately before a chain label $c$, all not yet
+placed labels $\ell$ with $\lambda(\ell) < \lambda(c)$ and $\lambda(\ell) < \infty$ are inserted, by increasing
+$\lambda$ and then identifier; the remaining labels follow at the end in the same order.
+\item \emph{Reachability placement}: layer insertion, followed by moving every label outside $V_R$ (defined next; this includes chain labels that never stand next to a different label) to a better gap.
+\end{itemize}
+\emph{Reachability placement} in detail. Let $V_R \subseteq V_C$ be the labels in a pair of consecutive distinct labels of some chain (so a
+label that occurs only in single-label chains, or only next to itself, is not in $V_R$) and $c_1, \dots, c_m$ their order. Replaying them on every factor
+as sets of states gives $Q_0(f) = \{s^0_f\}$ and $Q_i(f) = T_f(c_i)[Q_{i-1}(f)]$ if this image is non-empty and
+$Q_{i-1}(f)$ otherwise, where $T[Q] = \{t \mid s \in Q, (s,t) \in T\}$. Gap $q \in \{0,\dots,m\}$ is the position
+before $c_{q+1}$. For $\ell \notin V_R$ let $\gamma(\ell)$ be its gap after layer insertion, and
+\[
+\dist(\ell, q) = \sum_{f \in \pre'(\ell)} \ \min_{s \in Q_q(f),\, t \in \app_f(\ell)} \delta_f(s,t),
+\]
+where $\pre'(\ell)$ are the factors of $\pre(\ell)$ with at most 3000 states, $\delta_f$ is the distance in the
+graph of all non-self-loop transitions of $f$, and unreachable targets count $2^{30}$. Label $\ell$ moves to the gap
+$q \geq \gamma(\ell)$ minimising $(\dist(\ell,q), q - \gamma(\ell))$, but only if $\dist(\ell,\gamma(\ell)) -
+\dist(\ell,q) \geq \theta$ (default $\theta=1$); every label outside $V_R$, moved or not, is assigned a gap, and within a gap the assigned labels keep their order from layer insertion. The rationale: a
+label is placed where a state in which it applies is closest to the states the chain labels have reached.
+Append and layer insertion keep the relative order of $V_C$; reachability placement keeps that of $V_R$ and moves
+labels of $V_C \setminus V_R$, which never form a break with a different label in any chain.
+
+\paragraph{Guarantees.} For a goal factor $g$ let $\hat X_g$ be $g$ with all its causal ancestors, and let the \emph{causal
+depth} of $g$ be the largest level of $A_{|\F|}(\{g\})$, i.e.\ the depth at which $A_d(\{g\}) = \hat X_g \setminus \{g\}$; with $d$ at least the largest causal depth of a goal
+factor and bounds $N$, $B$ that drop no ancestor, the factor sets of all goal and pair chains are causally closed. $\Theta$ is
 \emph{goal-decomposable} if the sets $\hat X_g$ of different goal factors are disjoint and no label moves factors of two
 of them, i.e.\ if it is a disjoint union of independent subtasks plus non-goal factors on which no goal factor depends.
 For the chain $c^g$ of a goal factor $g$, let $X_g$ be the factor set it was finally computed for (after
-shrinking or the depth-1 fallback) and $h_g = \min_\prec \hor^*_\prec(\Theta|_{X_g})$; $c^g$ is \emph{step-optimal} if $1 + \min_\prec \brk_\prec(c^g) = h_g$ (both $0$ for an empty
-chain). A chain without repeated labels is step-optimal, since both sides are~$1$.
+shrinking or the depth-1 fallback) and $h_g = \min_\prec \hor^*_\prec(\Theta|_{X_g})$; let $\sigma(c) = 0$ for the empty chain and $\sigma(c) = 1 + \min_\prec \brk_\prec(c)$ otherwise, the fewest
+steps of $c$ itself; $c^g$ is \emph{step-optimal} if $\sigma(c^g) = h_g$. A non-empty chain without repeated labels is
+step-optimal, since both sides are~$1$. Chains are
+\emph{serialisable} if some concatenation of them, one after the other, is a plan of $\Theta$.
 
 \begin{theorem}\label{thm:decomposable}
 (1)~If $\Theta$ is goal-decomposable, then $\hor^*_\prec(\Theta) = \max_g \hor^*_\prec(\Theta|_{\hat X_g})$ for every order
 $\prec$, and $\min_\prec \hor^*_\prec(\Theta) = \max_g \min_\prec \hor^*_\prec(\Theta|_{\hat X_g})$.
-(2)~If, in addition, the goal-chain generator uses $d$ at least the causal depth, bounds $N$, $B$ that drop no ancestor and
-skip no chain, and optimal MaxSAT, its order satisfies $\hor^*_\prec(\Theta) \leq \max_g (1 + \min_{\prec'}
-\brk_{\prec'}(c^g))$, with $0$ for an empty chain; if all chains are step-optimal, $\prec$ is an optimal order.
+(2)~If, in addition, the goal-chain generator uses $d$ at least the largest causal depth of a goal factor, bounds $N$, $B$ that drop no ancestor and
+skip no chain (and no time budget that skips one), optimal MaxSAT and any of the placement rules of this section, its order satisfies $\hor^*_\prec(\Theta) \leq \max_g \sigma(c^g)$; if all chains are step-optimal, $\prec$ is an optimal order.
 (3)~Let the goal-chain generator use $p = 0$, any depth and bounds, and optimal MaxSAT; let every goal factor not
-satisfied initially have a chain, and let $m$ be the number of non-empty chains. If these chains, concatenated in some
-order, form a plan of $\Theta$, then $\hor^*_\prec(\Theta) \leq m + \min_{\prec'} \sum_g \brk_{\prec'}(c^g)$. If the chains
+satisfied initially have a chain, and let $m$ be the number of non-empty chains. If these chains are serialisable, then $\hor^*_\prec(\Theta) \leq m + \min_{\prec'} \sum_g \brk_{\prec'}(c^g)$. If the chains
 have pairwise disjoint label sets, the key separates the chains (all keys of one chain below all keys of the next; $\kappa_{GC}$ does
 this, in goal-factor index order), their concatenation in this \emph{key order} is a plan, and the placement rule preserves the relative order of $V_C$
 (append, layer insertion), then $\hor^*_\prec(\Theta) \leq 1 + \sum_g \min_{\prec'} \brk_{\prec'}(c^g)$.
-(4)~If in~(3) the chains have pairwise disjoint label sets and are step-optimal, then $\hor^*_\prec(\Theta) \leq \sum_g h_g
+(4)~If, under the hypotheses of~(3) including serialisability, the chains have pairwise disjoint label sets and are step-optimal, then $\hor^*_\prec(\Theta) \leq \sum_g h_g
 \leq m \cdot \min_{\prec'} \hor^*_{\prec'}(\Theta)$; if moreover the conditions of the second bound of~(3) hold
-and $m \geq 1$, then $\hor^*_\prec(\Theta) \leq 1 + \sum_g (h_g - 1)$, which is optimal if no chain repeats a label.
+and $m \geq 1$, then $\hor^*_\prec(\Theta) \leq 1 + \sum_{g: c^g \neq \varepsilon} (h_g - 1)$, which is optimal if no chain
+repeats a label.
 \end{theorem}
-\begin{proof}(Sketch.)
-(1) combines step-optimal per-goal plans step by step, as their labels are disjoint and irrelevant outside their goal's
-closure; (2) applies (1) to the chains, whose WLO cost splits per chain; (3) bounds the breaks of the concatenation by
-the chains' breaks plus one per junction, and the key order avoids junction breaks; (4) adds step-optimality and
-$h_g \leq \min_{\prec'} \hor^*_{\prec'}(\Theta)$. The full proof is in the supplement.
+\begin{proof}
+By closure, a label moving a factor of $\hat X_g$ has preconditions only in $\hat X_g$; under goal-decomposability it is
+irrelevant in every other $\hat X_{g'}$ and applicable everywhere outside them, where no factor is a goal factor.
+(1)~$\geq$ is Proposition~\ref{thm:abstraction}. For $\leq$, take plans $\pi_g$ of $\Theta|_{\hat X_g}$ in $H_g =
+\hor^*_\prec(\Theta|_{\hat X_g})$ steps, drop their labels that move no factor of $\hat X_g$, and let step $t$ consist of the
+labels of step $t$ of all $\pi_g$ (disjoint), sorted by $\prec$: this is a plan of $\Theta$ in $\max_g H_g$ steps. As each
+$\hor^*_\prec(\Theta|_{\hat X_g})$ depends only on the order of its own labels (the labels that move no factor of $\hat X_g$ can be dropped from its plans, as in the proof of Proposition~\ref{thm:abstraction}), per-goal optimal orders combine.
+(2)~The ancestor sets are disjoint, so there are no pair chains, $X_g = \hat X_g$, and $\hor^*_\prec(\Theta|_{\hat X_g}) \leq 1
++ \brk_\prec(c^g)$. With disjoint label sets the WLO cost splits per chain, so the order is sequence-optimal for every
+chain (Equation~(\ref{eq:objective})); append and layer insertion keep $V_C$ in order, and reachability placement moves only
+labels outside $V_R$, which occur in chains only as repetitions $\ell^r$, with $r-1$ breaks under every order. Apply~(1); with step-optimal chains the bound is $\max_g h_g$.
+(3)~The first bound holds for every placement rule, since none of them changes the breaks of a chain. The concatenation $\omega$ has the chains' breaks plus at most one per junction, and with $p = 0$ the order minimises
+$\sum_g \brk_\prec(c^g)$. For the key-order bound: $G_\W$ has no arc between chains, every key of chain $j$ is below every
+key of chain $j' > j$, and a component of the lowest unfinished chain is always ready, so Kahn's algorithm places chain
+$j$ before chain $j+1$ and no junction is a break.
+(4)~With disjoint label sets the minimum of the sum is the sum of minima, so $\hor^*_\prec(\Theta) \leq \sum_g h_g$, and
+$h_g \leq \min_{\prec'} \hor^*_{\prec'}(\Theta)$ by Proposition~\ref{thm:abstraction}; the second bound likewise, and
+repeat-free chains have $h_g = 1$, which is optimal as $m \geq 1$ implies $\hor^*_\prec(\Theta) \geq 1$.
 \end{proof}
 
-Parts~(1) and~(2) are limited to independent subtasks, for which the chains are optimal plans, PSPACE-hard to compute in
-general; under the hypotheses of~(2), the generator's only loss is a chain that is not step-optimal. Parts~(3) and~(4)
-hold for interacting goals and shallow abstractions. The ratio $m$ in~(4) concerns any sequence-optimal arrangement and is
-weak: step-optimality is NP-hard to check except for repeat-free chains, where~(3) already gives the bound $m$. The
-key-order bounds are where the generator's design enters: the key keeps label-disjoint chains together and in key order,
-which removes all junction breaks. An arbitrary sequence-optimal arrangement does not: let goal factor $g_i$ ($i = 1..m$) be moved
-from $0$ to $1$ by $a_i$ with precondition $g_{i-1} = 1$ for $i > 1$; with $N = 1$ every ancestor is dropped, the chains are
-$a_1, \dots, a_m$, and $a_1 \cdots a_m$ is a plan, but $a_m \prec \dots \prec a_1$, sequence-optimal for every chain, needs $m$
-steps against $1$, so the ratio $m$ is tight for such arrangements. The bound holds for any key order that
-serialises the chains; serialisability of a given order is checkable in polynomial time, so a generator can test
-candidate orders (e.g.\ the goal agenda of the supplement), although finding one may need many trials. None of (2)--(4)
-covers our best configuration, which uses pair chains and reachability placement; the latter can move labels of
-single-label chains. Which shortest plan becomes $c^g$ depends on identifier tie-breaking.
+Part~(1) needs independent subtasks; part~(2) also causally closed chains, and its optimality claim step-optimal chains (deciding whether a chain is step-optimal needs $h_g$, whose computation is NP-hard already for one explicit factor by Theorem~\ref{thm:hard}); (3) and~(4) also hold for
+interacting goals and shallow abstractions, but the ratio $m$ is weak. The key-order bounds are where the generator's
+design enters: an arbitrary sequence-optimal arrangement can break every junction (goal factors $g_i$ set by $a_i$ given
+$g_{i-1} = 1$, and $N = 1$, which restricts every abstraction to its goal factor, so each chain is the single label $a_i$: $a_m \prec \dots \prec a_1$ needs $m$ steps against~$1$). None of (2)--(4) covers the configurations we run (Sections~\ref{sec:gc}--\ref{sec:method}: $p = 2$, truncated abstractions, heuristic components). A variant of the first bound of~(3) does; its first part holds for every order, and what it says about the generator is the second part, the WLO optimality of the summed breaks, which needs every cyclic component to be ordered optimally (for the configurations of Section~\ref{sec:eval}, on 1\,472 of its 1\,499 tasks):
 
-On monotone tasks, the generator itself, with pair chains and any placement rule of this section, is controlled by
-its WLO optimum.
+\begin{corollary}\label{cor:pipeline}
+Let the goal-chain generator use any depth, bounds, time budget and number $p$ of pair partners, any MaxSAT result and
+any placement rule of this section, and let $\prec$ be its order. If the $m$ non-empty goal chains are serialisable, then $\hor^*_\prec(\Theta) \leq m + \sum_g \brk_\prec(c^g)$. If every
+cyclic component is ordered optimally, moreover $\sum_g \brk_\prec(c^g) \leq \min_{\prec'} \cost_{\W_{GC}}(\prec') + \sum_j
+\eq(c^j)$, where $j$ ranges over all chains, pair chains included.
+\end{corollary}
+\begin{proof}
+The concatenation $\omega$ of the goal chains in a serialising order is a plan; its breaks are those of the chains plus at
+most one at each of the $m-1$ junctions, so for $m \geq 1$ (for $m = 0$ the empty concatenation is a plan and $\hor^*_\prec(\Theta) = 0$), $\hor^*_\prec(\Theta) \leq 1 + \brk_\prec(\omega) \leq m + \sum_g
+\brk_\prec(c^g)$. For the second claim, $\sum_g \brk_\prec(c^g) \leq
+\sum_j \brk_\prec(c^j) = \cost_{\W_{GC}}(\prec) + \sum_j \eq(c^j)$ by Equation~\eqref{eq:objective}. The placement rules do
+not change $\cost_{\W_{GC}}$: append and layer insertion keep the order of $V_C$, and reachability placement moves only
+labels outside $V_R$, which lie on no arc of the chain graph. With optimal inner orders the order of $V_C$ is WLO-optimal
+(Proposition~\ref{prop:decompose}).
+\end{proof}
+
+How often the hypotheses hold on our benchmarks, and how tight the bound is, is reported in Section~\ref{sec:results}.
+
+On monotone tasks, the generator itself, with pair chains and any placement rule, is controlled by its WLO optimum
+(the first inequality in (a) holds for any inner orders; only the second needs optimal MaxSAT).
 
 \begin{theorem}\label{thm:monotone}
-Let $\Theta$ be monotone, and let the goal-chain generator use $d$ at least the causal depth, bounds $N$, $B$ that drop no
+Let $\Theta$ be monotone, and let the goal-chain generator use $d$ at least the largest causal depth of a goal factor, bounds $N$, $B$ that drop no
 ancestor and skip no chain, any $p$ and key, and append, layer insertion or reachability placement, and let every goal
 factor not satisfied initially have a goal chain. (a)~With optimal MaxSAT,
 \[
@@ -591,51 +780,149 @@ over all chains $c^j$, pair chains included. (b)~With any inner order of the com
 every cyclic component of the chain graph $G_{\W_{GC}}$ has at most two labels, in particular if it is acyclic. This is optimal if some goal factor is not satisfied
 initially.
 \end{theorem}
-\begin{proof}(Sketch.) Split every chain into its maximal $\prec$-increasing segments and execute, in step $t$, the $t$-th
-segments of all chains; causal closure and monotonicity make this a plan, and $\sum_j \brk_\prec(c^j)$ is the WLO cost. For
-components of size two, a failing label would force a chain to repeat a label. Full proof in the supplement.
+\begin{proof}
+In a monotone task, having value $1$ instead of $0$ never makes a label inapplicable or a goal false, and we always choose
+$(0,1)$ where a label has it. By closure, every chain $c^j$ is a plan of $\Theta|_{X_j}$ whose labels have preconditions
+only in $X_j$, each true initially or established by an earlier label of $c^j$ (values never drop). Split every chain into its maximal
+increasing segments under $\prec$, $1 + \brk_\prec(c^j)$ of them, and let step $t$ consist of the union of the labels of the
+$t$-th segments of all chains, sorted by $\prec$ (a label shared by several chains appears at most once per step). Executing the steps in order, a label of segment $t$ of $c^j$ finds the
+preconditions set by its predecessors in $c^j$, which lie in earlier steps or earlier in the same step; every goal factor
+is set by its chain. This gives a plan in $1 + \max_j \brk_\prec(c^j)$ steps. A shortest plan of a monotone abstraction has
+no two equal consecutive labels, so $\max_j \brk_\prec(c^j) \leq \sum_j \brk_\prec(c^j) = \cost_{\W_{GC}}(\prec)$ by
+Equation~\eqref{eq:objective}, which is minimal after Steps~1--2 of the generator. Append and layer insertion do not
+reorder chain labels; reachability placement moves only labels outside $V_R$, which occur only in single-label chains, so
+it changes no $\brk_\prec(c^j)$.
+
+For~(b), note that a shortest plan of a monotone abstraction repeats no label: values never drop along a path, and from
+value $0$ a label offers the same transitions at both occurrences, so the first occurrence can take every $(0,1)$ that
+either occurrence takes and the second can be dropped; later labels stay applicable, since every label has a transition
+from $1$, and from $0$ wherever it has no precondition. (The same argument excludes equal consecutive labels in~(a).)
+Note also that labels of single-label chains are applicable in the initial state.
+Execute all chain labels once in $\prec$ order and suppose some label is not applicable; let $\ell$ be the first one and
+$f$ a missing precondition. Every chain $c \ni \ell$ contains an achiever $a_c$ of $f$ before $\ell$, and $a_c \succ \ell$,
+since an achiever before $\ell$ would have been applied. The arcs of $c$ form a path from $a_c$ to $\ell$ in
+$G_{\W_{GC}}$; if $a_c$ lay in another component than $\ell$, Kahn's algorithm would have placed it first, so $a_c$ and
+the whole path lie in the component $Q$ of $\ell$, which is thus cyclic. If $|Q| = 2$, the path is the arc $a_c \to \ell$,
+so in every chain containing $\ell$ the other label $x$ of $Q$ immediately precedes $\ell$. As $Q$ is cyclic, some chain
+contains the arc $\ell \to x$; it contains $\ell$, hence also $x$ immediately before $\ell$, and repeats $x$, a
+contradiction. So all chain labels are applied, and every goal factor is set by its chain.
 \end{proof}
 
-Theorem~\ref{thm:monotone} covers pair chains and reachability placement, but not our experimental setting (shrunk,
-hence non-monotone FTS; $d = 2$, bounded $N$); its full-depth chains are optimal delete-free plans (NP-hard), and on
-this class the relaxed-layer baseline is already optimal in polynomial time (Proposition~\ref{prop:monotone}).
-Components of three or more labels remain open.
+For components of three or more labels the argument breaks down: the path from $a_c$ to $\ell$ can pass through a third
+label of $Q$, so the arc closing the cycle need not force a repetition. Proposition~\ref{prop:three} below uses the optimality of the inner order instead.
 
-\begin{conjecture}\label{conj:monotone}
-For a monotone FTS and goal and pair chains that are shortest plans of causally closed abstractions, executing the chain
-labels once in every optimal WLO order of the chain graph, choosing $(0,1)$ where available, reaches the goal.
+The theorem covers pair chains and reachability placement but not our shrunk, non-monotone FTS, and on its class
+relaxed layers are already optimal. Part~(b) does not extend to larger components:
+
+\begin{proposition}\label{prop:cex}
+There is a monotone task with six labels and three goal factors, whose goal and pair chains are shortest plans of causally
+closed abstractions, and an order the goal-chain generator produces from these chains with optimal MaxSAT under which
+$\hor^*_\prec(\Theta) = 2$, while other orders it can produce from them need one step.
+\end{proposition}
+
+\begin{proof}
+Factors (facts) $f, p, q, r, g_1, g_2, g_3$, all initially $0$; goals $g_1, g_2, g_3$. Labels (precondition $\to$ adds):
+$u: \emptyset \to \{f, p\}$, $v: \emptyset \to \{f, q\}$, $\ell: \{f\} \to \{r\}$, $z_1: \{r,p,q\} \to \{g_1\}$, $z_2:
+\{r,p,q\} \to \{g_2\}$, $z_3: \{p,q\} \to \{g_3\}$. The closure of $g_1$ and of $g_2$ is $\{g_i, r, p, q, f\}$, that of $g_3$
+is $\{g_3, p, q\}$. Shortest plans have length four for $g_1, g_2$ ($u$, $v$, $\ell$ and $z_i$ are all needed), three for
+$g_3$, five for the pairs $\{g_1,g_2\}$, $\{g_1,g_3\}$, $\{g_2,g_3\}$; the following are shortest plans:
+\[
+c^{g_1} = u\,\ell\,v\,z_1,\quad c^{g_2} = v\,\ell\,u\,z_2,\quad c^{g_3} = u\,v\,z_3,
+\]
+\[
+c^{g_1g_2} = v\,\ell\,u\,z_1\,z_2,\quad c^{g_1g_3} = u\,\ell\,v\,z_1\,z_3,
+\]
+\[
+c^{g_2g_3} = v\,\ell\,u\,z_2\,z_3.
+\]
+Within $Q = \{u, \ell, v\}$ the arcs are $u \to \ell$ and $\ell \to v$ with weight $2$, $v \to \ell$ and $\ell \to u$ with
+weight $3$, and $u \to v$ with weight $1$; $z_1, z_2, z_3$ are later components. The inner orders $\ell\,u\,v$, $u\,v\,\ell$
+and $v\,\ell\,u$ have the minimum cost $5$ (the others $6$). Under $\ell \prec u \prec v \prec z_1 \prec z_2 \prec z_3$,
+$\ell$ comes before both achievers of $f$, so no plan executes in one step: any one-step plan is a subsequence of this
+order, must contain $\ell$ (the only achiever of $r$) and an achiever of $f$ before it. Two steps suffice: $u\,v$, then
+$\ell\,z_1\,z_2\,z_3$. Breadth-first search with labels in identifier order does not produce these chains: the
+abstractions of $g_1$ and $g_2$ differ only in $z_1$ versus $z_2$, so it orders $u$ and $v$ alike in both. Under $u\,v\,\ell\,z_1\,z_2\,z_3$ all labels apply in one step.
+\end{proof}
+In this task $u$ and $v$ both establish the precondition of $\ell$, and the chains contain both $u\,\ell\,v$ and $v\,\ell\,u$.
+The task also shows that not every optimal WLO order works: the
+generator's orders are optimal WLO orders (Proposition~\ref{prop:decompose}). Our breadth-first search, which breaks ties by identifier, returns the same order of $u$ and $v$ in both; whether it can
+produce failing chains is open (none among 5\,228 random tasks with cyclic chain graphs, supplement).
+Chains are \emph{consistent} if for all chains $c, c'$ and labels $a \neq b$ occurring in both, $a$ occurs before $b$
+in $c$ (anywhere, not necessarily adjacent) iff it does in $c'$; a single chain on a monotone task is consistent with itself, as it repeats no label. For cyclic
+components of at most three labels, inconsistency is the only way to
+fail. The proof uses the following lemma.
+
+\begin{lemma}\label{lem:contiguous}
+Let $Q$ be a strongly connected component of a precedence graph $G_\W$ with $\W = \sum_j \W_{c^j}$, and $c$ one of the
+sequences. The positions of $c$ that carry labels of $Q$ form a contiguous segment of $c$.
+\end{lemma}
+\begin{proof}
+Let $c_i, c_k \in Q$ with $i < j < k$. The consecutive pairs of $c$ with distinct labels give paths $c_i \leadsto c_j
+\leadsto c_k$ in $G_\W$, and $Q$ contains a path $c_k \leadsto c_i$; so $c_j$ lies on a cycle through $Q$, and $c_j \in Q$.
+\end{proof}
+
+We call it the \emph{segment} of $c$ in $Q$. The proof of Theorem~\ref{thm:monotone}(b) shows: if executing the
+chain labels once in $\prec$ order fails, the first label $\ell$ that is not applicable has a missing precondition $f$,
+every chain containing $\ell$ contains an achiever of $f$ before $\ell$, every such achiever lies in the component $Q$ of
+$\ell$ and after $\ell$ in $\prec$, and no label before $\ell$ in $\prec$ achieves $f$. By Lemma~\ref{lem:contiguous},
+the segment of every chain $c \ni \ell$ in $Q$ contains a label immediately before $\ell$; hence the arcs within $Q$ that
+enter $\ell$ have total weight exactly $K$, $K \geq 1$ the number of chains containing $\ell$ (several chains may share an
+arc), and those leaving $\ell$ total weight at most $K$.
+
+
+\begin{proposition}\label{prop:three}
+Under the hypotheses of Theorem~\ref{thm:monotone}, if the chains are consistent and every cyclic component of the chain
+graph has at most three labels, then $\hor^*_\prec(\Theta) \leq 1$ for every inner order that is optimal for its component.
+\end{proposition}
+\begin{proof}
+Components of at most two labels are handled by the argument of Theorem~\ref{thm:monotone}(b). Let $Q = \{\ell, u, v\}$ with inner
+order $o$, and suppose $\ell$ is the first label that is not applicable. $\ell$ is not last in $o$, since its achievers
+follow it. As $Q$ is strongly connected, $\ell$ has an outgoing arc within $Q$.
+
+\emph{$\ell$ in the middle}, $o = u\,\ell\,v$. Since $u$ was applied, $u$ does not achieve $f$, so every chain containing
+$\ell$ has $v$ before $\ell$, and no chain has $\ell$ immediately before $v$ (it would repeat $v$): $\W(\ell, v) = 0$. Some
+segment contains $v$ immediately before $\ell$ (the outgoing arc of $\ell$ must go to $u$, from a segment $v\,\ell\,u$), so
+$\W(v, \ell) \geq 1$, and swapping $\ell$ and $v$ lowers the cost by $\W(v,\ell) - \W(\ell,v) > 0$: $o$ is not optimal.
+This case uses no consistency; it uses only that $v$ is the one label after $\ell$ in $o$.
+
+\emph{$\ell$ first}, $o = \ell\,u\,v$ (the case $\ell\,v\,u$ is symmetric). Moving $\ell$ to the end of $o$ changes the
+cost by the weight of its outgoing arcs within $Q$ minus the weight $K$ of its incoming ones; by optimality this is $\geq 0$,
+and as the outgoing weight is at most $K$ (above), it is exactly $K$, so every chain containing $\ell$ continues within $Q$ after $\ell$, i.e.\ every segment containing $\ell$ is $u\,\ell\,v$ or
+$v\,\ell\,u$. By consistency only one of the two occurs, say $x\,\ell\,y$, and no chain has $y$ before $x$. Then the
+order $x\,\ell\,y$ violates no arc of $Q$, so $Q$ is acyclic, contradicting that it is strongly connected. So all chain labels are applied, and every goal factor is set by its chain.
+\end{proof}
+
+The proof also shows where inconsistent chains fail: with $\ell$ first in a three-label component, both segments $u\,\ell\,v$
+and $v\,\ell\,u$ must occur.
+
+These results explain the generator on delete-free tasks, where relaxed layers are already optimal; they yield no better
+order there.
+
+\begin{conjecture}\label{conj:consistent}
+Under the hypotheses of Theorem~\ref{thm:monotone}, if the chains are consistent, $\hor^*_\prec(\Theta) \leq 1$ for every
+order the generator produces with optimal MaxSAT.
 \end{conjecture}
 
-By the proof of Theorem~\ref{thm:monotone}, the conjecture would make the generator optimal on monotone tasks for every
-key and placement rule. The supplement reports an exhaustive check of all optimal orders on 3\,633 random monotone
-tasks with cyclic chain graphs, 3\,399 of them with components of three or more labels, without a counterexample; it
-covers the sub-case of lexicographically smallest chains and deterministic adds.
+Random searches support it: no generator order failed on 19\,500 monotone tasks with consistent chains and cyclic chain
+graphs (components of up to nine labels), while arbitrary shortest chains fail on one task in about 1\,750; for every
+one of 20\,500 tasks with arbitrary shortest chains, \emph{some} order the generator can produce needs one step, so a
+tie-breaking rule among optimal inner orders might suffice (setup and further runs in the supplement).
 
-\paragraph{Placing the remaining labels.} The labels outside $V_C$ are placed by one of the following rules.
-\begin{itemize}
-\item \emph{Append}: after the order of $V_C$, by relaxed layer and then identifier.
-\item \emph{Layer insertion}: going through the order of $V_C$, immediately before a chain label $c$, all not yet
-placed labels $\ell$ with $\lambda(\ell) < \lambda(c)$ and $\lambda(\ell) < \infty$ are inserted, by increasing
-$\lambda$ and then identifier; the remaining labels follow at the end in the same order.
-\item \emph{Reachability placement}, a refinement of layer insertion. The chain labels that occur in a pair of
-consecutive distinct chain labels are replayed in their order on every factor as sets of states, a label mapping a set
-to its image where it has transitions from it and leaving it unchanged otherwise. This gives, for every gap between
-consecutive replayed labels, the states each factor may be in. Every other label moves to the gap at or after its
-layer-insertion position that minimises the summed distance, over its precondition factors, from these states to a
-state in which it applies, and only if this reduces the distance. Precise definitions and constants are in the
-supplementary material.
-\end{itemize}
+\paragraph{Configurations.} GC2D (goal chains, ancestor depth 2), the goal-chain order we started from (an earlier version of the method without reachability placement),
+uses $d = 2$, $p = 2$, $N = 20$k, $B = 200$k and layer insertion. We write $N$k for GC2D with $N \cdot 10^3$ states and
+budget $10 N \cdot 10^3$.
 
-\paragraph{Configurations.} GC1 uses $d = 1$, $N = 50$k, $p = 0$ and append. GC2D uses $d = 2$, $p = 2$, $N =
-20$k, $B = 200$k and layer insertion; it is a deterministic version of an earlier configuration GC2 whose MaxSAT
-limits were in seconds. We write $N$k for GC2D with $N \cdot 10^3$ states and budget $10 N \cdot 10^3$, and ``+
-placement'' for reachability placement instead of layer insertion.
+\section{Post-Processing}\label{sec:post}
 
-\section{Safe Operators and Invariant Precedences}\label{sec:post}
+Two techniques apply after a generator: the \emph{interference shift} rearranges the order, \emph{label
+copies} transform the FTS; neither increases the optimal horizon, and both are part of our method
+(Section~\ref{sec:method}).
 
-\paragraph{The interference shift.} The shift moves single labels towards the labels they interfere with. A
-\emph{left move} of $\ell$ considers the labels between the last label (in $\prec$) that interferes with $\ell$ and
-$\ell$ itself, and places $\ell$ immediately before the first of them with which $\ell$ interferes; if there is
+\subsection{The Interference Shift}\label{sec:shift}
+
+The shift moves single labels towards the labels they interfere with. A
+\emph{left move} of $\ell$ considers the labels between the last label before $\ell$ (in $\prec$) that interferes with
+$\ell$ (or the beginning of the order, if there is none) and $\ell$ itself, and places $\ell$ immediately before the first of them with which $\ell$ interferes; if there is
 none, $\ell$ does not move. A \emph{right move} considers the labels between $\ell$ and the first label with which
 $\ell$ interferes, and places $\ell$ immediately after the last of them that interferes with $\ell$; if there is none, $\ell$ does not
 move. The intent is
@@ -655,8 +942,7 @@ and $a$ interferes with $b$; so $u = s_f$ and $s_f \in \slp_f(a)$. If $t_f \neq 
 and $b\,a$ can use the same transitions.
 \end{proof}
 
-\begin{proposition}
-For the shifted order $\prec'$ of $\prec$, $\hor^*_{\prec'}(\Theta) \leq \hor^*_\prec(\Theta)$.
+\begin{proposition}\label{prop:shift} For the shifted order $\prec'$ of $\prec$, $\hor^*_{\prec'}(\Theta) \leq \hor^*_\prec(\Theta)$.
 \end{proposition}
 \begin{proof}
 It suffices to consider one move. A left move of $\ell$ passes only labels $x \prec \ell$ that do not interfere with
@@ -668,95 +954,252 @@ increasing in $\prec'$ as well. So a plan, a reordering of the original one, is 
 $\prec'$.
 \end{proof}
 
-The proposition is about the best plan. For a fixed plan, $\hor_{\prec'}(\pi)$ can exceed $\hor_\prec(\pi)$, because
-$D_\pi$ determines movers per label: two labels that self-loop in $\pi$ but move $f$ elsewhere are ordered by $D_\pi$
-although they commute. The shift is the only operator in this section whose effect on the order is constrained by a
-guarantee; it is a sufficient condition, not a characterisation of safe operators.
+In particular the bound of Corollary~\ref{cor:pipeline}, with the breaks measured under $\prec$, also holds for the shifted order; its first part holds directly with the breaks under the shifted order, as it holds for every order. For a fixed plan,
+$\hor_{\prec'}(\pi)$ can exceed $\hor_\prec(\pi)$, since $D_\pi$ determines movers per label. Related
+swaps of two adjacent actions of a pattern, under mutual non-interference or blocking and support, are
+\citet[Theorems~6, 7]{cardellini-et-al-aij2026}.
 
-\paragraph{SCC precedences.} Since the path of a plan in a factor never returns to a strongly connected component of
-its reachable states, some precedences hold in every plan; the supplement proves them and defines an \emph{SCC repair}
-that enforces them (whether it can increase $\hor^*$ is open).
+\subsection{Label Copies}\label{sec:copies}
 
-\paragraph{Label copies.} A label that occurs $r$ times in a plan needs at least $r$ steps under every order, since a
-step contains every label at most once. Copies lift this limit.
+A label that occurs $r$ times in a plan needs at least $r$ steps under every order, since a step contains every label at
+most once. Copies lift this limit.
 
 \begin{definition}
 An FTS $\Theta'$ with labels $\Lab' \supseteq \Lab$ and a map $\rho: \Lab' \to \Lab$ with $\rho(\ell) = \ell$ for $\ell
 \in \Lab$ is obtained from $\Theta$ by \emph{copying} if it has the same factors except that $T'_f(\ell') =
-T_f(\rho(\ell'))$ for all $f$ and $\ell' \in \Lab'$.
+T_f(\rho(\ell'))$ for all $f$ and $\ell' \in \Lab'$; a label $\ell' \notin \Lab$ is a \emph{copy} of $\rho(\ell')$.
 \end{definition}
 
-\begin{proposition}
+\begin{proposition}\label{prop:copies}
 The plans of $\Theta'$ are exactly the sequences whose image under $\rho$ is a plan of $\Theta$. For every order
 $\prec'$ on $\Lab'$ that extends $\prec$, $\hor^*_{\prec'}(\Theta') \leq \hor^*_\prec(\Theta)$.
 \end{proposition}
 \begin{proof}
-A copy has the transitions of its original in every factor, so a sequence has a path in $f$ iff its image under $\rho$
-does; validity decomposes. Every plan of $\Theta$ is a plan of $\Theta'$, and each of its steps under $\prec$ is
-increasing in $\prec'$.
+A copy has its original's transitions in every factor, and validity decomposes; steps under $\prec$ stay increasing in
+$\prec'$.
 \end{proof}
 
-Proposition~\ref{prop:greedy} applies to $\Theta'$ as it stands, and a copy and its original can share a step. We copy
-every label once per additional occurrence in a goal chain, placed right after the preceding chain label.
+A plan of $\Theta'$ is mapped back by $\rho$, and Proposition~\ref{prop:greedy} applies to $\Theta'$ as it stands; a copy
+and its original can fire in the same step. Which labels to copy, and where to put the copies, is decided by the chains.
+
+\begin{definition}\label{def:critical}
+Let $\prec$ be an order and $c^1, \dots, c^r$ chains. The \emph{critical chains} are those with the maximal number of
+breaks, $J^* = \{ j \mid \brk_\prec(c^j) = \max_{i} \brk_\prec(c^i) \}$. For a label $\ell$ let $n_j(\ell)$ be its
+number of occurrences in $c^j$ and $e(\ell) = \max(0, \max_{j \in J^*} (n_j(\ell) - 1))$. Every occurrence of $\ell$ in a critical
+chain other than its first in that chain has an \emph{anchor}, the label preceding it in the chain. The \emph{critical
+copies} of $\prec$ are $e(\ell)$ copies $\ell^{(1)}, \dots, \ell^{(e(\ell))}$ of every label $\ell$. The extended order
+$\prec'$ is obtained from $\prec$ as follows: for each label $\ell$ in $\prec$ order, for each critical chain $c^j$ in
+index order, and for each non-first occurrence of $\ell$ in $c^j$ in chain order, if fewer than $e(\ell)$ copies of
+$\ell$ have been placed, the next copy is inserted immediately after the anchor of that occurrence (after copies already
+placed there). The critical chain with the most repeats of $\ell$ need not receive all copies: copies go to the
+occurrences met first, so a critical chain later in index order may have no copy next to its anchors.
+\end{definition}
+
+As $\prec'$ extends $\prec$, critical copies never increase the optimal horizon (Proposition~\ref{prop:copies}). The
+choice of the critical chains is a heuristic by analogy with the bound $1 + \max_j \brk_\prec(c^j)$ of
+Theorem~\ref{thm:monotone}(a), which itself does not apply here: on monotone tasks shortest chains repeat no label, so
+there are no critical copies. An occurrence that received a copy right after its anchor no longer forms a break with its anchor (the pair of the copy
+and the next chain label can still be one);
+other repeats are not copied, keeping the FTS small. In our method the shift is applied after the copies
+(Section~\ref{sec:method}). The two propositions still give $\hor^*_{\mathrm{shift}(\prec')}(\Theta') \leq
+\hor^*_{\prec'}(\Theta') \leq \hor^*_\prec(\Theta)$, a guarantee against the unshifted order $\prec$; but the shifted
+extended order need not extend $\mathrm{shift}(\prec)$, so there is no guarantee against the shifted order without
+copies.
+
+\paragraph{Copying every label.} Copying all labels with the copies in reverse order (pattern $\prec;\prec^{-1}$, \citealp{cardellini-et-al-aij2026}) runs every plan of $n$ labels in $\lceil n/2\rceil$ steps (Proposition~\ref{S-prop:twoway}), but at equal size $\prec;\prec$ needs fewer steps (offline, GC-R(20k), 519 development tasks: 3\,245 vs 4\,652, and 6\,226 without copies); either doubles the label variables of every step.
+
+\section{The Method: GC-R and GC-RC}\label{sec:method}
+
+Our method, \emph{GC-R}, combines the parts above; it is GC2D with reachability placement instead of layer insertion, followed by the shift, and \emph{GC-RC} adds label copies. Its abstraction size is a parameter:
+GC-R(20k) uses $N = 20$k, $B = 200$k (the bounds of GC2D), GC-R(100k) uses $N = 100$k, $B = 1$M.
+\begin{enumerate}
+\item \emph{Chains.} For every goal factor $g$, the goal chain is a shortest plan of $\Theta|_X$ with $X$ the roots plus
+the prefix of $A_2(\{g\})$ found by the bisection of Section~\ref{sec:gc}, while fewer than $B$ states have been
+generated in total, otherwise with depth~1. Each goal factor is paired with the $p = 2$ goal factors sharing the
+most ancestors, giving pair chains under the same bounds. Labels that act identically on a product are merged during
+the search (only the smallest identifier can generate a state first), which leaves the chains unchanged.
+\item \emph{Merge.} The chain graph $\W_{GC}$ is decomposed into strongly connected components; each cyclic one is
+ordered optimally by MaxSAT, and the components are arranged by Kahn's algorithm with the key $\kappa_{GC}$.
+\item \emph{Placement.} Reachability placement (Section~\ref{sec:gc}): layer insertion, then every label outside $V_R$
+moves to the gap after which a state where it applies is closest to the states the chain labels have reached, so that
+plans can use it in the step in which it becomes applicable.
+\item \emph{Copies} (GC-RC only). The FTS is extended by the critical copies of the order and the chains
+(Definition~\ref{def:critical}).
+\item \emph{Shift.} The interference shift (Section~\ref{sec:shift}) is applied to the resulting order.
+\end{enumerate}
+Steps 1 and 2 are bounded by $N$, $B$ and the MaxSAT limits, steps 3--5 are polynomial: GC-R(20k) takes a median of 0.3\,s and at most 190\,s on the 1\,499 tasks of Section~\ref{sec:eval}, GC-R(100k) 3.3\,s on average per development task. GC-R(20k) is our default (on its choice see Section~\ref{sec:eval}).
 
 \section{Evaluation}\label{sec:eval}
 
-\paragraph{Task sets.} All tasks are IPC tasks after our standard transformation (exact label reduction and shrinking of
-the atomic FTS). The \emph{library} has 1\,536 tasks with more than 67\,000 validated label plans from earlier SAT runs
-and from FF and LAMA \citep{hoffmann-nebel-jair2001,richter-westphal-jair2010}. The \emph{development set} has 576 of
-them: 376 on which GC2D's offline score (below) was far from the best library plan, and 200 random others; all results
-are on this set, without a separate test set. This over-represents tasks on which GC2D does badly, which favours
-alternatives to GC2D. \emph{Real runs} use the micro-step encoding with kissat \citep{biere-et-al-satcomp2020}, horizons
-$1,2,\dots$, 60\,s per task, one run per configuration; search time is the time of the SAT calls. R1: plain encoding,
-120 development tasks from 43 domains; R2: an optimised encoding with the interference shift applied to every order, all
-576 tasks; R3: plain encoding, the 246 tasks on which the FF selection rule of the supplement switches.
+\paragraph{Scope.} We compare label orders within one planner, encoding and solver, so that differences are due to the
+order alone; how the planner compares with other SAT planners, such as Madagascar \citep{rintanen-aij2012}, is not
+studied here.
 
-\paragraph{Offline score.} The offline score of an order is $\min_\pi \hor_\prec(\pi)$ over the 30 shortest library
-plans of a task, an upper bound on $\hor^*_\prec(\Theta)$. Plans found by a SAT run fit the order of that run by
-construction, so the full library favours the orders that produced it; we use two reduced libraries, \emph{without GC
-runs} (553 development tasks) and \emph{neutral}, FF and LAMA plans only (500 tasks), and decide by real runs.
+\paragraph{Setup.} We use IPC tasks after the transformation shr (Section~\ref{sec:transform}); tasks that shr solves
+outright (no factor left) are not included. We use a library of
+67\,000 validated label plans for 1\,536 IPC tasks of Fast Downward's benchmark collection (from SAT runs, FF and LAMA \citep{hoffmann-nebel-jair2001,richter-westphal-jair2010}; a task no planner solved is not in it). The population are the 1\,499 library tasks (62 domain directories; all but 20 tasks have an FF or LAMA plan) with an order of GC2D, the goal-chain configuration we started from (Section~\ref{sec:gc}). Earlier runs of our planner with GC2D (the SAT runs of the library, with other limits) solved 1\,093 of them (one, tidybot p03, only with the optimised encoding). The \emph{development set} (576 tasks, 48 domain directories) consists of the 376 \emph{gap tasks}, on which GC2D's horizon in those runs exceeded the smallest horizon some library plan reaches under its own sequence-optimal order (Section~\ref{sec:steps}), and 200 tasks drawn at random from the 717 other tasks those runs solved (GC2D solves 531 of the 576 in our runs); it was used to design all variants (those not adopted are in the supplement). The \emph{held-out set} (the other 923 tasks, 58 domain directories; 517 solved by the earlier runs, not those GC-R(20k) solves) served only the final comparison. Neither it nor the random tasks sample the population, and both favour goal chains (they exclude the gap tasks); the figures for all 1\,499 tasks do, although the gap tasks served the design. The 37 library tasks without a GC2D order are left out; no order solves any of them. GC-R(20k) was preferred to GC-R(100k) after the held-out runs, by order time. Real runs use the optimised encoding, the shift
+for every order, kissat \citep{biere-et-al-satcomp2020}, horizons $1,2,\dots$, 60\,s of CPU time and 1.7\,GB per task for encoding and solving (the transformation and the order are computed beforehand; the GC-R(20k) order takes a median of 0.3\,s and at most 190\,s, and counted against the 60\,s it would cost 3 of 1\,050 solved tasks), and 4 jobs on 4 physical
+cores of an idle machine. Repeated runs gave identical horizons and search times within $\pm 5\%$ (5--95\%); the plain and optimised encodings agree on all 1\,015 horizons both found.
+The \emph{steps} of a solved run are its horizon, the number of time steps of the first satisfiable call; $\Sigma\hor$
+sums them over tasks. The planner checks that every plan reaches a goal state. Independently, the solved GC-R(20k) runs of every representation of Section~\ref{sec:shr} (6\,178; DFP-100 and MIASM-100: 200 each) and 400 baseline runs were repeated from the PDDL task with plan reconstruction and checked on the original task (VAL \citep{howey-et-al-ictai2004} where it parses the domain): every plan is valid, but 23 GC-R(20k) repetitions did not reproduce the transformed task and 14 of these found no plan, so 14 runs remain unchecked; 200 of 297 GC-RC plans were checked on the shr FTS after mapping copies back (Section~\ref{S-sec:validation} of the supplement). Other runs rely on the planner's goal check, which suffices for the horizons. Intervals are 95\% bootstrap intervals with 2\,000 resamples of the domains, as tasks of one domain are
+not independent. Many tests are run per comparison without correction; those with $p$ between 0.01 and 0.1 should be read as exploratory. Search times are compared by geometric means of per-task ratios over tasks taking at least 1\,s for
+one of the two orders.
+Variants were screened \emph{offline} by the minimum horizon of the 30 shortest FF and LAMA library plans (an upper bound
+on $\hor^*_\prec$, rank correlation 0.65 to the real horizon). Adopted variants were confirmed in real runs; the key of Step~3 and the rejection of some variants (supplement) rest on this offline screening alone.
 
 \section{Results}\label{sec:results}
 
 \begin{table}[t]
 \centering
 \small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{lrrrr}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lrrrrrr}
 \toprule
-order & solved & $\Sigma\hor$ & better/worse & search \\
+ & \multicolumn{3}{c}{development (576)} & \multicolumn{3}{c}{held-out (923)} \\
+order & solved & $\Sigma\hor$ & time & solved & $\Sigma\hor$ & time \\
 \midrule
-GC2D & \textbf{519} & 1700 & -- & 727\,s \\
-100k + placement & \textbf{519} & \textbf{1620} & \textbf{102/45} & \textbf{619\,s} \\
-100k & 518 & 1651 & 56/25 & 722\,s \\
-200k & 516 & 1652 & 55/27 & 705\,s \\
-GC2D + placement & \textbf{519} & 1671 & 56/32 & 736\,s \\
+input & 499 & 2348 & 3.48 & 470 & 1690 & 6.68 \\
+relaxed layers & 521 & 1754 & 2.02 & 489 & 1116 & 2.13 \\
+disabling graph & 522 & 2339 & 3.10 & 473 & 1794 & 13.11 \\
+topological ranking & 507 & 2238 & 4.56 & 498 & 1564 & 14.45 \\
+GC2D & 531 & 1534 & 1.00 & 500 & 814 & 1.00 \\
+100k (layer insertion) & 530 & 1493 & 0.93 & 498 & \textbf{804} & \textbf{0.61} \\
+GC-R(20k) & \textbf{533} & 1502 & 0.82 & \textbf{517} & 812 & 0.75 \\
+GC-R(100k) & \textbf{533} & \textbf{1457} & \textbf{0.64} & 515 & \textbf{804} & 0.89 \\
 \bottomrule
 \end{tabular}
-\caption{R2 (every order followed by the interference shift, including GC2D): tasks solved, and horizon,
-better/worse and search time on the 503 tasks all orders solve.}
+\caption{Real runs, every order followed by the interference shift: tasks solved; $\Sigma\hor$ and geometric-mean
+search-time ratio to GC2D on the tasks all orders of the set solve (466 and 437), the time ratio only over those of them on which the order or GC2D takes at least 1\,s (74--131 tasks per order on the development set, 22--50 on the held-out set, so the held-out time ratios rest on few tasks). Ties are marked (both values bold). Bold: best value of a column, not a
+significance statement; the text compares orders pairwise, on the tasks both solve.}
 \label{tab:real}
 \end{table}
 
-\paragraph{Baselines and goal chains.} Offline (supplement, Table~2), on the neutral library all baselines need more
-steps than GC2D (relaxed layers 5\%, input 14\%, disabling graph 22\%, topological ranking 24\%, more than random); on the
-library without GC runs, relaxed layers are level (3617 vs 3602) and GC1 is ahead (3484), but in R1 GC1 needs 309 steps
-against GC2D's 283 (12 better, 28 worse). In R2 (Table~\ref{tab:real}), larger abstractions reduce the steps (100k:
-$-2.9\%$), and reachability placement on top gives $-4.7\%$ (better on 102 tasks, worse on 45, sign test $p < 10^{-5}$)
-and 15\% less search time at equal coverage; neither part alone reduces the search time.
 
-\paragraph{Operators.} The interference shift was never worse offline (better on 66 and 39 tasks; an observation, as
-its guarantee concerns $\hor^*_\prec$, not fixed plans). Enforcing SCC precedences (160 tasks) is worse on the full
-library (381 to 466 steps) and better on the neutral one (904 to 870). Copies on top of 100k + placement reduce the
-horizon from 283 to 244 on the 76 tasks with repeated chain labels both solve (30 better, none worse), at 31\% more
-search time (R2).
+
+\paragraph{Baselines.} Over all 1\,499 tasks, pairwise on the tasks both orders solve (ratio of summed steps; Table~\ref{S-tab:pairwise} of the supplement), GC-R(20k) needs 40--43\% fewer steps than the input order, the disabling graph and the topological ranking (domain-bootstrap intervals from [24, 58] to [29, 59]) and 19\% [12, 27] fewer than relaxed layers, all with the shift (domain-level sign tests $p \leq 2 \cdot 10^{-5}$; task-level tests, which ignore the clustering in domains, $p < 10^{-59}$). On the subsets the savings are 34--37\% and 14\% [7, 23] (development), 36--42\% and 20\% [9, 31] (200 random development tasks) and 49--54\% and 27\% [17, 35] (held-out), all with domain-level $p \leq 0.002$. It solves 40--81 more of the 1\,499 tasks than each baseline (11--47 per set, Table~\ref{tab:real}), with pairwise time ratios 0.06--0.46 (132--154 development and 57--65 held-out tasks per baseline taking at least 1\,s; Wilcoxon $p < 10^{-4}$). GC-R(20k) was chosen over GC-R(100k) after the held-out runs; GC-R(100k), whose parameters were fixed before,
+is within about 1\% in held-out coverage and steps (515 vs 517 solved; 804 vs 812 steps in Table~\ref{tab:real}, 1.3\% pairwise) and in search time (1.05 pairwise, within run-to-run noise); its order computation takes 3.3 times as long (3.3\,s against 1.0\,s on average per development task), which decided the choice.
+
+\paragraph{Placement and abstraction size.} Placement improves on GC2D in held-out coverage and in time, not in held-out steps: GC-R(20k) solves 517 held-out tasks against 500 (task-level McNemar $p < 0.001$; per domain 8 more, 1 fewer, $p = 0.04$, exploratory; 8 of the 17 gained in freecell), while larger abstractions alone (100k, layer insertion) save 3.7\% of the development steps (62/26, $p < 10^{-3}$) but give no significant held-out gain (1.3\%, 15/9, $p = 0.31$; time 0.74, $p = 0.08$, 47 tasks; Section~\ref{S-sec:placement} of the supplement).
+
+\paragraph{Shift.} The shift never increased the steps of a task. It saves 3.5\% of GC-R(20k)'s steps on the development set and 3.1\% on held-out tasks (48/0 and 29/0 tasks, 15/0 and 10/0 domains; 8 more solved), 2.6--3.7\% for GC2D and GC-R(100k); search time drops to 0.74--0.86.
+
+\paragraph{Label copies (GC-RC).} Critical copies apply to 167 development and 220 held-out tasks (497 and 950 copies) and, on the tasks where they apply and both solve, save 9.9\% of GC-R(20k)'s steps on the development set (148 tasks) (38/1, $p < 10^{-9}$; domains 14/0) and 8.9\% on the held-out set (145 tasks; 23/0, $p < 10^{-6}$; domains 8/0), without significant changes in time and coverage.
+
+\paragraph{Distance to the best known order.} Relative to the smallest horizon some FF or LAMA plan reaches under its own sequence-optimal order, on the 951 tasks GC-R(20k), GC-R(100k), relaxed layers and the topological ranking all solve and such a plan exists, GC-R(20k) needs 1.26 times the steps, GC-R(100k) 1.22, relaxed layers 1.56 and the topological ranking 2.11 (on the gap tasks 1.52, on the others 1.06, on which the selection implies that GC2D's earlier horizon, where it had one, was at most the reference; supplement).
+
+\paragraph{Corollary~\ref{cor:pipeline}.} Its serialisability hypothesis holds on at least 201 of 1\,443 tasks (Python reimplementation of the chains), where its bound is loose (219 against 3\,212 summed steps): a sanity bound, not an explanation (supplement).
+
+\section{What the Transformation Contributes}\label{sec:shr}
+
+We rerun the evaluation on the same 1\,499 tasks under seven other representations. The \emph{atomic} FTS has one
+factor per SAS$^+$ variable and unit costs. \emph{Pruning only} adds shr's pruning (goal pruning, unreachable and dead-end
+states, irrelevant factors and labels); \emph{label reduction only} and \emph{shrinking only} add to it (pruning included) one of shr's two
+other components. \emph{Limited merging} is shr followed by merges of a factor into its \emph{guard}, the only other
+factor in which the labels moving it have preconditions, if the product has at most 1\,000 states and the guard guards
+no other factor (it merges on 134 of the 1\,492 tasks whose transformation finishes). \emph{DFP-100} and
+\emph{MIASM-100}, configurations used with these encodings in earlier work of ours (reference withheld), add to label
+reduction a weak bisimulation that groups silent labels differently, the elimination rule of \citet{haslum-ijcai2007}
+(a shrinking to one state) and merges of pairs with products of at most 100 states, chosen by DFP
+\citep{drager-et-al-stt2009} after goal-relevant factors or by MIASM \citep{fan-et-al-socs2014}; they differ from shr
+in merging \emph{and} shrinking. Planner, encoding and search limits are those of Section~\ref{sec:eval}; the orders
+are computed anew per representation, beforehand (GC-R(20k): 300\,s, 1.7\,GB; baselines: 900\,s, 2.5\,GB), as is the
+transformation (600\,s, 3\,GB). Failures count as unsolved: 1--7 transformations and 1--22 orders per representation,
+but 275 and 407 transformations for DFP-100 and MIASM-100, which solve another 75 and 135 tasks outright (counted as
+solved in Table~\ref{tab:shr}, left out of every ratio; shr's task set excludes such tasks).
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{solved} & \multicolumn{3}{c}{GC-R(20k), ratio to atomic} & & \multicolumn{2}{c}{size ratio to atomic} \\
+representation & tsort & relaxed & GC-R & steps & clauses/step & time & GC-R/relaxed & labels & transitions \\
+\midrule
+atomic & 794 & 859 & 893 & 1 & 1 & 1 & 0.84 & 1 & 1 \\
+pruning only & 798 & 857 & 892 & 0.99 & 0.97 & 0.99 & 0.84 & 0.99 & 0.99 \\
+label reduction only & 890 & 887 & 927 & 1.29 & 0.56 & 0.57 & 0.87 & 0.31 & 0.56 \\
+shrinking only & 836 & 879 & 968 & 0.88 & 0.81 & 0.42 & 0.82 & 0.92 & 0.89 \\
+shr & \textbf{1\,005} & \textbf{1\,010} & \textbf{1\,050} & 0.95 & 0.41 & 0.13 & 0.80 & 0.21 & 0.36 \\
+shr, limited merging & 997 & 1\,002 & 1\,048 & 0.94 & 0.41 & 0.12 & 0.80 & 0.21 & 0.36 \\
+DFP-100 & 689 & 709 & 763 & 1.09 & 3.26 & 13.8 & 0.81 & 0.15 & 2.24 \\
+MIASM-100 & 695 & 698 & 737 & 1.01 & 1.70 & 3.95 & 0.79 & 0.13 & 1.78 \\
+\bottomrule
+\end{tabular}
+\caption{The same 1\,499 tasks under eight representations (search setup of Section~\ref{sec:eval}). Solved: topological ranking (tsort), relaxed layers, GC-R(20k) (DFP-100, MIASM-100 without tasks solved outright: 614/634/688, 560/563/602). Ratios: geometric means of per-task ratios on the tasks both solve (475--892 per row; time: 196--286 tasks of at least 1\,s; GC-R/relaxed: 555--998). Sizes: 188 sampled tasks, explicit transitions only.}
+\label{tab:shr}
+\end{table*}
+
+\paragraph{Steps.} Steps are those of the transformed task, in which silent labels are free (plan reconstruction inserts them). Proposition~\ref{prop:transform} is about a fixed or induced order and the best order; here every
+representation gets its own heuristic orders, so the runs show what happens in practice and do not test it. The directions agree with it: pruning alone changes nothing (0.99), label reduction alone raises the
+steps by 29\% for GC-R(20k) and 25\% for relaxed layers (intervals [1.15, 1.47] and [1.12, 1.43]), and shrinking alone
+lowers them by 12\% and 9\% ([0.80, 0.95], [0.85, 0.97]). The orders contribute as well: label reduction alone gives fewer steps than the atomic FTS on 19--51 tasks per order, which the proposition excludes for the best order. The two components interact: on the 853 tasks GC-R(20k) solves in all four of atomic,
+label reduction only, shrinking only and shr, label reduction alone needs 1.29 and shrinking alone 0.89 times the steps of the atomic FTS, so independent effects
+would give 1.15, but shr needs 0.96. A plausible account (observational): weak bisimulation presumably matters by making labels relevant in only one factor silent, which removes them from the plans; such labels are in 38\% of the GC-R(20k) breaks on the atomic FTS and 23\% with label reduction only, but in 11 of 3\,839 pooled over the shrinking-only and shr runs (300 tasks each). Limited merging lowers the steps by 4.5\% where it merges (72 of the 134 tasks both solve; 8 fewer, 1 more), and DFP-100 and
+MIASM-100 change them insignificantly (1.09 [0.89, 1.34], 1.01 [0.84, 1.23]). Merging itself keeps the optimal horizon, but all three shrink the products and reduce labels again after merging, so these changes cannot be attributed to merging alone.
+
+\paragraph{Orders.} On average, the relative quality of the orders does not depend on the representation: GC-R/relaxed
+lies between 0.79 and 0.87 in all eight (geometric means on different task sets), and goal chains solve the most tasks in every representation; on the atomic FTS they need 43\% [25, 60] fewer steps than the topological ranking and 15\% [7, 26] fewer than relaxed layers (ratio of summed steps, 767 and 837 tasks). A possible exception (exploratory) is the high-fallback group below.
+
+\paragraph{Formula size and time.} What the transformation changes is the formula, and its two components reinforce
+each other. Label reduction alone keeps 31\% of the labels and 56\% of the explicit transitions, shrinking alone 92\%
+and 89\%, shr 21\% and 36\%, less than the products 0.29 and 0.50 (188 tasks: every fifth task with an FTS in every representation, which favours smaller tasks): presumably because after shrinking more labels are
+combinable. On the 853 common tasks, clauses per step are 0.56, 0.83 and 0.43 times the atomic FTS's, search time 0.59,
+0.53 and 0.14 (242 tasks; products 0.47 and 0.31). Pruning alone keeps 97\% of the clauses, so it does not distort these
+products. Each component alone solves 20--96 more tasks than the atomic FTS, pruning alone $-2$ to $+4$, shr 151--211 more.
+With the measured times of translation, transformation and the GC-R(20k) order added to the search (capped at 60\,s) against a total of 120\,s, GC-R(20k) solves 893 tasks (atomic), 892, 898, 961, 1\,041 and 1\,015 (pruning only, label reduction only, shrinking only, shr, limited merging), 649 and 544 (DFP-100, MIASM-100, without tasks solved outright). Among finished transformations, the median takes
+0.3--2.6\,s, but more than 60\,s are needed on 143--192 tasks for label reduction only, limited merging, DFP-100 and
+MIASM-100.
+
+\paragraph{Merging.} Where limited merging merges, it lowers the clauses per step by 6--8\% against shr at equal coverage (73 against 72 tasks). DFP-100 and MIASM-100 remove 71--74\% of the factors and most labels, but their factors have 7.6 and 6.9 times the transitions of an atomic factor, and 1.7--3.3 times the clauses per step of the atomic FTS. Where their transformation finishes they solve fewer tasks than shr (GC-R(20k): 688 against 893 of 1\,149, 602 against 745 of 957); as they also shrink differently, this compares transformations, not merging.
+
+\paragraph{Truncated abstractions.} Let the \emph{fallback share} of a task be the share of its goal factors whose goal
+chain falls back to depth one (Section~\ref{sec:gc}); shrinking lowers it (sign tests in Section~\ref{S-sec:truncation} of the supplement). On 129 tasks (15 domains) that both orders solve on the atomic FTS and after shr, the share is at least
+20 points higher on the atomic FTS (0.66 against 0.18); there GC-R/relaxed is 1.14 [0.92, 1.38] on the atomic FTS but
+0.90 [0.83, 0.96] after shr, paired 1.27 [1.04, 1.49] times worse (15 domains; domain sign test $p = 0.09$, so exploratory), while on the other 701 tasks the paired factor is 0.97 [0.91, 1.03]. An intervention on the atomic FTS is consistent with truncation as the cause. Its group are all 149 tasks with chain statistics in both representations whose share is at least 20 points higher on the atomic FTS (the 129 above plus those not solved by both orders), its control a random 150 of the other 1\,328 such tasks. GC-R(100k) lowers the share of the group from 0.65 to 0.46 and needs 0.86 [0.76, 0.99] times the steps of GC-R(20k) (131 tasks both solve; 38 fewer, 7 more, $p < 10^{-5}$), against 0.96 [0.91, 1.00] on the control (86 solved by both; share 0.31 to 0.28; 8/3, $p = 0.23$). The difference between the groups, 0.90 [0.79, 1.05], is not significant. FDR shows a similar pattern (Section~\ref{S-sec:fdrfts} of the supplement).
+
+\section{Label Orders for FDR Tasks}\label{sec:fdr}
+
+
+\paragraph{Port.} An FDR (SAS$^+$) task is an FTS through its atomic FTS (one factor per variable, one label per operator; an effect $x := v$ with precondition $x = u$ is the transition $u \to v$, without precondition $w \to v$ for all $w$; a precondition without effect is a self-loop). We implemented all orders in a Fast Downward based SAT planner for FDR with the $\exists$-step encoding with explicit intermediate states of \citet{cardellini-et-al-aij2026} (\emph{sigma}), whose correctness result (their Theorems~10 and~3) is Assumption~\ref{ass:encoding} for the atomic FTS, so the guarantees of the shift and of copies carry over. The shift is skipped beyond $5 \cdot 10^7$ interference pairs (all orders alike); a \emph{time budget} $T$ stops the computation of further goal chains, leaving the remaining goals to the placement.
+
+\paragraph{Setup.} Sigma encoding, horizons $1, 2, \dots$, 30\,s wall-clock time and 2.5\,GB per run, including the order computation but not the translation, 4 jobs. Variants were chosen on a development sample of 691 tasks (supplement, Table~\ref{S-tab:fdr-dev}); the final comparison uses the IPC satisficing suite of Fast Downward without conditional effects and axioms (2\,261 tasks, 66 domains; 66 tasks whose translation exceeded our preparation limits are dropped, leaving 2\,195; 392 are in the development sample). Plans were checked with VAL, those it cannot parse (over 12\,000 actions) on the FDR task.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrr}
+\toprule
+order & solved & steps & vs GC-R(20k) \\
+\midrule
+topological ranking & 1\,026 & 5\,466 & 30/727 \\
+relaxed layers & \textbf{1\,198} & 3\,226 & 167/398 \\
+GC-R(20k), $T = 5$\,s & 1\,119 & 2\,736 & -- \\
+$d = \infty$, no $B$, $T = 5$\,s & 1\,126 & \textbf{2\,686} & 143/73 \\
+\bottomrule
+\end{tabular}
+\caption{IPC satisficing suite (2\,195 FDR tasks, 66 domains, sigma encoding, 30\,s). Steps on the 947 tasks all four
+solve; vs GC-R(20k): tasks with fewer/more steps than GC-R(20k) among those both solve.}
+\label{tab:fdr-suite}
+\end{table}
+
+\paragraph{IPC satisficing suite (Table~\ref{tab:fdr-suite}).} Goal chains need 50\% fewer steps than the topological ranking and 15\% (summed; 17\% per-task geometric mean) fewer than relaxed layers; all causal
+ancestors save another 1.8\% (143/73). In coverage relaxed layers lead (1\,198 vs 1\,119), also without the 392
+development tasks (1\,003 vs 922 of 1\,803, with 15\% fewer steps for goal chains).
+
+\subsection{FDR versus FTS}
+
+On the atomic FTS, the two planners' horizons agree on 773 of 774 tasks (relaxed layers) and 805 of 806 (GC-R(20k)) both solve, a cross-check of two independent implementations. On the 757 tasks both orders solve in both experiments, goal chains gain as much over relaxed layers on FDR as on FTS (0.83 and 0.82), except on truncated abstractions (Section~\ref{S-sec:fdrfts} of the supplement).
+
+\paragraph{Coverage.} The 79-task lead of relaxed layers comes from the 748 FDR tasks not in the FTS task set (397 vs 283 solved), above all miconic ($+68$), logistics00 ($+32$) and tetris ($+10$), which shr solves outright or which the FTS task set barely contains. In miconic, the unsatisfiable calls below the larger goal-chain horizon are hard (supplement).
 
 \section{Conclusion}
 
-Choosing a label order is NP-complete already for one factor with a known plan, and evaluating one is hard for factored
-systems. Abstractions bound the optimal horizon, and the goal-chain generator is optimal or $m$-approximate under the
-conditions of Theorem~\ref{thm:decomposable} and within one step of its WLO cost on delete-free tasks. Open are keys
-that search for serialising chain orders, Conjecture~\ref{conj:monotone}, and guarantees for shrunk FTS.
+Choosing an order is NP-complete even for one factor with a known plan, evaluating one NP-hard for FTS; abstractions
+bound the optimal horizon from below, shrinking never raises it, label reduction never lowers it. Goal chains need fewer
+steps than relaxed layers and the topological ranking on shrunk and atomic FTS and, on average, on FDR. With orders
+recomputed, label reduction raised the steps and shrinking lowered them; together they shrink the formulas, while two
+merge-and-shrink configurations (products up to 100 states) enlarge them.
 
 \bibliography{labelordering}
 

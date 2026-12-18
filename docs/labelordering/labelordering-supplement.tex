@@ -30,11 +30,19 @@
 \newcommand{\dist}{\mathit{dist}}
 \newcommand{\before}{\beta}
 \newcommand{\eq}{\mathit{eq}}
+\usepackage{xr}
+\externaldocument[P-]{labelordering}
+\newenvironment{restated}[1]{\par\smallskip\noindent\textbf{#1 (restated).}\ \itshape}{\par\smallskip}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newtheorem{definition}{Definition}
 \newtheorem{proposition}{Proposition}
 \newtheorem{lemma}{Lemma}
 \newtheorem{theorem}{Theorem}
+\renewcommand{\theproposition}{S\arabic{proposition}}
+\renewcommand{\thetheorem}{S\arabic{theorem}}
+\renewcommand{\thelemma}{S\arabic{lemma}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
 \newtheorem{corollary}{Corollary}
 \newtheorem{assumption}{Assumption}
 \newenvironment{proof}{\noindent\textit{Proof.}\ }{\hfill$\square$\par\smallskip}
@@ -45,268 +53,153 @@
 \begin{document}
 \maketitle
 
-This supplement gives the exact definitions that the paper summarises, and the variants that did not improve on GC2D.
-Notation follows the paper.
+All proofs of results stated in the paper are in the paper, except that of Proposition~\ref{prop:twoway} (two-way steps), given here; the supplement-only Proposition~\ref{prop:scc} and the SCC-repair gadget are also proved here. This supplement gives the pairwise comparison with the baselines, two-way steps, the evidence for the conjecture, the
+topological ranking in detail, the SCC precedences and SCC repair, offline scores, step-optimal chains, the variants that
+did not improve on GC2D or GC-R(100k), and, for the FDR port, the detailed FDR-versus-FTS analysis with its figure, the
+development-sample table and the offline scores of the FDR variants, and the check of the hypotheses of Corollary~\ref{P-cor:pipeline}. On the FDR side, coverage varies by two to three tasks between batches of runs at the 30-s limit. GC1 denotes the goal-chain generator with $d = 1$,
+$N = 50$k, $p = 0$ and append placement; ``GC2D + placement'' is GC2D with reachability placement, i.e.\ GC-R(20k)
+without the shift. R1, R2 and R3 denote earlier real-run campaigns: R1 used the plain encoding on 120 development
+tasks, R2 the setting of the paper's runs on all 576 development tasks, and R3 the plain encoding on the 246 tasks on
+which the FF selection rule switches.
 
-\section{Omitted Proofs}
+\section{Pairwise Comparison with the Baselines}
 
-The deordering $D_\pi$ of a plan $\pi = \ell_1\dots\ell_n$: $i$ precedes $j > i$ if (a)~$\ell_i$ and $\ell_j$ both move a
-factor $f$ and no occurrence between them moves $f$; or (b)~one of them moves $f$, the other has a precondition on $f$ and
-does not move it, and no occurrence between them moves $f$; or (c)~$\ell_i = \ell_j$; closed transitively.
+Table~\ref{tab:pairwise} gives the pairwise comparison summarised in Section~\ref{P-sec:results} of the paper.
 
-\begin{lemma}
-$D_\pi$ is a deordering of $\pi$.
-\end{lemma}
-\begin{proof}
-Let $\omega$ be a linearisation, $f$ a factor and $q^f$ the path of $\pi$ in $f$. The occurrences that move $f$
-form a chain of $D_\pi$ by (a), so $\omega$ contains them in the order of $\pi$. Between two consecutive movers,
-and before the first and after the last one, $q^f$ is constant, say $q$. By (b), every occurrence that has a
-precondition on $f$ and lies between two consecutive movers in $\pi$ stays between them in $\omega$, and it uses
-a self-loop at $q$ in $\pi$. Every other occurrence is irrelevant in $f$ and has a self-loop at every state.
-Hence $\omega$ has a path in $f$ ending in $q^f_n \in S^\star_f$, and since validity decomposes, $\omega$ is a
-plan.
-\end{proof}
-
-\begin{proposition}
-Let $D$ be a deordering of $\pi$. A \emph{sweep} under $\prec$ visits the labels in increasing $\prec$ order
-and, for each label, fires its earliest unfired occurrence if all $D$-predecessors of that occurrence are
-fired. Repeating sweeps until all occurrences are fired takes exactly $\hor^D_\prec(\pi)$ sweeps.
-\end{proposition}
-\begin{proof}
-Each sweep fires distinct labels in increasing order, each after its predecessors, so the sweeps form a
-linearisation of $D$ executable in as many steps as there are sweeps. Each sweep fires at least one
-occurrence, since a $D$-minimal unfired occurrence is the earliest unfired occurrence of its label (as $D$
-orders the occurrences of a label) and is ready. So the number of sweeps is at least $\hor^D_\prec(\pi)$.
-Conversely, let $S_1, \dots, S_H$ be the sets of occurrences in the steps of an optimal linearisation and $G_m$
-the set fired by the first $m$ sweeps. We show $S_1 \cup \dots \cup S_m \subseteq G_m$ by induction on $m$. Let
-$o_1, \dots, o_r$ be the occurrences of $S_m$ in step order; their labels increase in $\prec$, and the
-predecessors of $o_j$ lie in $S_1 \cup\dots\cup S_{m-1} \cup \{o_1,\dots,o_{j-1}\}$. When sweep $m$ visits the
-label of $o_j$, all of these are fired: those in earlier steps by induction on $m$, the others by induction on
-$j$, since their labels are visited earlier in the sweep. If $o_j$ is not yet fired, every earlier occurrence
-of its label is a predecessor and fired, so $o_j$ is the earliest unfired occurrence of its label and is fired.
-Hence $G_H$ contains all occurrences.
-\end{proof}
-
-\paragraph{Proof of the proposition on monotone FTS.} 
-Let $\omega$ be the labels with $\lambda(\ell) < \infty$ in $\prec_\lambda$ order, and execute it choosing the transition
-$(0,1)$ wherever a label has one. Pass $i$ of the analysis visits only labels with $\lambda < i$ or $= i$, so when $\ell$
-is executed, every factor whose state $1$ was reached before pass $\lambda(\ell)$ has value $1$ (values never drop);
-hence the preconditions of $\ell$, which are $1$-values reached before its pass, hold, and $\ell$ is applicable. The
-final state has value $1$ in every factor whose state $1$ the analysis reaches; as the analysis over-approximates
-reachability and $\Theta$ is solvable, this includes all goal factors. So $\omega$ is a plan with distinct labels,
-increasing in $\prec_\lambda$, i.e.\ one step.
-
-
-\section{Proof of the Guarantees Theorem}
-
-For a goal factor $g$ let $\hat X_g$ be $g$ with all its causal ancestors. $\Theta$ is
-\emph{goal-decomposable} if the sets $\hat X_g$ of different goal factors are disjoint and no label moves factors of two
-of them, i.e.\ if it is a disjoint union of independent subtasks plus non-goal factors on which no goal factor depends.
-For the chain $c^g$ of a goal factor $g$, let $X_g$ be the factor set it was finally computed for (after
-shrinking or the depth-1 fallback) and $h_g = \min_\prec \hor^*_\prec(\Theta|_{X_g})$; $c^g$ is \emph{step-optimal} if $1 + \min_\prec \brk_\prec(c^g) = h_g$ (both $0$ for an empty
-chain). A chain without repeated labels is step-optimal, since both sides are~$1$.
-
-\begin{theorem}
-(1)~If $\Theta$ is goal-decomposable, then $\hor^*_\prec(\Theta) = \max_g \hor^*_\prec(\Theta|_{\hat X_g})$ for every order
-$\prec$, and $\min_\prec \hor^*_\prec(\Theta) = \max_g \min_\prec \hor^*_\prec(\Theta|_{\hat X_g})$.
-(2)~If, in addition, the goal-chain generator uses $d$ at least the causal depth, bounds $N$, $B$ that drop no ancestor and
-skip no chain, and optimal MaxSAT, its order satisfies $\hor^*_\prec(\Theta) \leq \max_g (1 + \min_{\prec'}
-\brk_{\prec'}(c^g))$, with $0$ for an empty chain; if all chains are step-optimal, $\prec$ is an optimal order.
-(3)~Let the goal-chain generator use $p = 0$, any depth and bounds, and optimal MaxSAT; let every goal factor not
-satisfied initially have a chain, and let $m$ be the number of non-empty chains. If these chains, concatenated in some
-order, form a plan of $\Theta$, then $\hor^*_\prec(\Theta) \leq m + \min_{\prec'} \sum_g \brk_{\prec'}(c^g)$. If the chains
-have pairwise disjoint label sets, the key separates the chains (all keys of one chain below all keys of the next; $\kappa_{GC}$ does
-this, in goal-factor index order), their concatenation in this \emph{key order} is a plan, and the placement rule preserves the relative order of $V_C$
-(append, layer insertion), then $\hor^*_\prec(\Theta) \leq 1 + \sum_g \min_{\prec'} \brk_{\prec'}(c^g)$.
-(4)~If in~(3) the chains have pairwise disjoint label sets and are step-optimal, then $\hor^*_\prec(\Theta) \leq \sum_g h_g
-\leq m \cdot \min_{\prec'} \hor^*_{\prec'}(\Theta)$; if moreover the conditions of the second bound of~(3) hold
-and $m \geq 1$, then $\hor^*_\prec(\Theta) \leq 1 + \sum_g (h_g - 1)$, which is optimal if no chain repeats a label.
-\end{theorem}
-\begin{proof}
-A label that moves a factor of $\hat X_g$ has preconditions only inside $\hat X_g$ (closure); under goal-decomposability
-it moves no factor of another $\hat X_{g'}$ and is therefore irrelevant there, and it has a transition from every state
-of every factor outside all $\hat X_{g'}$, none of which is a goal factor.
-
-(1)~$\geq$ is the abstraction proposition of the paper. For $\leq$, take for every $g$ a plan $\pi_g$ of $\Theta|_{\hat X_g}$
-executable in $H_g = \hor^*_\prec(\Theta|_{\hat X_g})$ steps, and drop its labels that move no factor of $\hat X_g$ (they
-self-loop there); the label sets of the $\pi_g$ are now disjoint. Let step $t$ of a combined sequence consist of the
-labels of step $t$ of all $\pi_g$, sorted by $\prec$. Every step is increasing, and by the first paragraph the combined
-sequence acts on the factors of $\hat X_g$ like $\pi_g$ and has a path in every other factor, so it is a plan of $\Theta$
-in $\max_g H_g$ steps. Since $\hor^*_\prec(\Theta|_{\hat X_g})$ depends only on the order of the (disjoint) labels moving
-factors of $\hat X_g$, per-goal optimal orders can be combined into one order, which gives the second equation.
-
-(2)~The sets $A_d(\{g\})$ of different goal factors are disjoint, so no pair chains are formed, and by the assumptions
-$X_g = \hat X_g$ and $c^g$ is a plan of $\Theta|_{\hat X_g}$; thus $\hor^*_\prec(\Theta|_{\hat X_g}) \leq 1 +
-\brk_\prec(c^g)$. The chains have disjoint label sets, so the WLO cost splits into independent per-chain costs, and the
-optimal order is sequence-optimal for every chain (the objective equation of the paper). Apply~(1). If all chains are
-step-optimal, the bound equals $\max_g h_g = \max_g \min_\prec \hor^*_\prec(\Theta|_{\hat X_g})$, which is optimal
-by~(1).
-
-(3)~Let $\omega$ be the concatenation. Its breaks are those inside the chains plus at most one per junction, so
-$\hor^*_\prec(\Theta) \leq 1 + \brk_\prec(\omega) \leq m + \sum_g \brk_\prec(c^g)$. With $p = 0$ the evidence consists of
-exactly the goal chains with weight $1$, so by the objective equation of the paper the generator's order minimises
-$\sum_g \brk_\prec(c^g)$. For the second bound, number the chains in key order; $G_\W$ has no arc between different chains.
-The key gives every label of chain $j$ a smaller key than every label of chain $j' > j$ (for $\kappa_{GC}$, positions are
-at most $M$), and while chain $j$ has unplaced components, one of them is ready, since its predecessors lie in chain $j$.
-Kahn's algorithm therefore places all labels of chain $j$ before those of chain $j+1$; the placement rule preserves this,
-so no junction of $\omega$ in key order is a break, and $\hor^*_\prec(\Theta) \leq 1 + \sum_g \brk_\prec(c^g)$; with disjoint label
-sets the generator's order minimises every $\brk_\prec(c^g)$ separately.
-
-(4)~With disjoint label sets the minimum of the sum is the sum of the minima, so by~(3) and step-optimality
-$\hor^*_\prec(\Theta) \leq \sum_g (1 + \min_{\prec'} \brk_{\prec'}(c^g)) = \sum_g h_g$. By
-the abstraction proposition of the paper, $h_g \leq \min_{\prec'} \hor^*_{\prec'}(\Theta)$ for every $g$, and the sum has $m$
-non-zero terms. The second bound follows from the second bound of~(3) in the same way; without repeated labels every
-$h_g = 1$, so $\hor^*_\prec(\Theta) \leq 1$, which is optimal as $m \geq 1$ means the initial state is not a goal state.
-\end{proof}
-
-\section{Proofs of the Separation Proposition and of Theorem 4}
-
-We restate the separation proposition (Proposition~4 of the paper) and Theorem~4 of the paper; the numbering below is
-that of this supplement.
-
-\begin{proposition}
-For every $n \geq 1$ there is an FTS with $n+1$ factors, a goal factor $g$ with causal-graph predecessor $h_1$, and two
-orders $\prec_1, \prec_2$ such that $\hor^*_{\prec_i}(\Theta|_{\{g,h_1\}}) = 1$ for both, $\hor^*_{\prec_1}(\Theta) = 1$
-and $\hor^*_{\prec_2}(\Theta) = n$.
-\end{proposition}
-\begin{proof}
-Let $g, h_1, \dots, h_n$ have states $\{0,1\}$, initial state $0$, and goal state $1$ for $g$ only. Label $y_i$ has the
-transitions $(0,1), (1,1)$ in $h_i$ and, for $i < n$, only $(1,1)$ in $h_{i+1}$; $a$ has $(0,1), (1,1)$ in $g$ and only $(1,1)$
-in $h_1$; all labels are irrelevant elsewhere. Every plan contains the first occurrences of $y_n, \dots, y_1, a$ in this
-order, and $y_n \cdots y_1 a$ is a plan. In $\Theta|_{\{g,h_1\}}$, $y_1$ has no precondition and $y_1 a$ is a plan. Let
-$\prec_1$ be $y_n \prec \dots \prec y_1 \prec a$ and $\prec_2$ be $y_1 \prec \dots \prec y_n \prec a$. Both have $y_1 \prec a$,
-so the abstraction needs one step. Under $\prec_1$, $y_n \cdots y_1 a$ is one step. Under $\prec_2$, the steps of any plan
-restrict to steps of its subsequence $y_n \cdots y_1$, which has $n-1$ breaks, so at least $n$ steps are needed, and
-$y_n \cdots y_1 a$ achieves $n$.
-\end{proof}
-
-\begin{theorem}
-Let $\Theta$ be monotone, and let the goal-chain generator use $d$ at least the causal depth, bounds $N$, $B$ that drop no
-ancestor and skip no chain, any $p$ and key, and append, layer insertion or reachability placement, and let every goal
-factor not satisfied initially have a goal chain. (a)~With optimal MaxSAT,
-\[
-\hor^*_\prec(\Theta) \leq 1 + \max_j \brk_\prec(c^j) \leq 1 + \min_{\prec'} \cost_{\W_{GC}}(\prec'),
-\]
-over all chains $c^j$, pair chains included. (b)~With any inner order of the components, $\hor^*_\prec(\Theta) \leq 1$ if
-every cyclic component of the chain graph $G_{\W_{GC}}$ has at most two labels, in particular if it is acyclic. This is optimal if some goal factor is not satisfied
-initially.
-\end{theorem}
-\begin{proof}
-In a monotone task, having value $1$ instead of $0$ never makes a label inapplicable or a goal false, and we always choose
-$(0,1)$ where a label has it. By closure, every chain $c^j$ is a plan of $\Theta|_{X_j}$ whose labels have preconditions
-only in $X_j$, each established by an earlier label of $c^j$ (values never drop). Split every chain into its maximal
-increasing segments under $\prec$, $1 + \brk_\prec(c^j)$ of them, and let step $t$ consist of the labels of the $t$-th
-segments of all chains, sorted by $\prec$. Executing the steps in order, a label of segment $t$ of $c^j$ finds the
-preconditions set by its predecessors in $c^j$, which lie in earlier steps or earlier in the same step; every goal factor
-is set by its chain. This gives a plan in $1 + \max_j \brk_\prec(c^j)$ steps. A shortest plan of a monotone abstraction has
-no two equal consecutive labels, so $\max_j \brk_\prec(c^j) \leq \sum_j \brk_\prec(c^j) = \cost_{\W_{GC}}(\prec)$ by
-the objective equation of the paper, which is minimal after step~(c) of the generator. Append and layer insertion do not
-reorder chain labels; reachability placement moves only labels outside $V_R$, which occur only in single-label chains, so
-it changes no $\brk_\prec(c^j)$.
-
-For~(b), note that a shortest plan of a monotone abstraction repeats no label: values never drop along a path, and from
-value $0$ a label offers the same transitions at both occurrences, so the first occurrence can take every $(0,1)$ that
-either occurrence takes and the second can be dropped; later labels stay applicable, since every label has a transition
-from $1$, and from $0$ wherever it has no precondition. (The same argument excludes equal consecutive labels in~(a).)
-Note also that labels of single-label chains are applicable in the initial state.
-Execute all chain labels once in $\prec$ order and suppose some label is not applicable; let $\ell$ be the first one and
-$f$ a missing precondition. Every chain $c \ni \ell$ contains an achiever $a_c$ of $f$ before $\ell$, and $a_c \succ \ell$,
-since an achiever before $\ell$ would have been applied. The arcs of $c$ form a path from $a_c$ to $\ell$ in
-$G_{\W_{GC}}$; if $a_c$ lay in another component than $\ell$, Kahn's algorithm would have placed it first, so $a_c$ and
-the whole path lie in the component $Q$ of $\ell$, which is thus cyclic. If $|Q| = 2$, the path is the arc $a_c \to \ell$,
-so in every chain containing $\ell$ the other label $x$ of $Q$ immediately precedes $\ell$. As $Q$ is cyclic, some chain
-contains the arc $\ell \to x$; it contains $\ell$, hence also $x$ immediately before $\ell$, and repeats $x$, a
-contradiction. So all chain labels are applied, and every goal factor is set by its chain.
-\end{proof}
-
-For components of three or more labels the argument breaks down: the path from $a_c$ to $\ell$ can pass through a third
-label of $Q$, so the arc closing the cycle need not force a repetition, and an exchange argument using the optimality of
-the inner order would be needed.
-
-\section{Evidence for the Monotone Conjecture}
-
-\paragraph{Task distribution.} A task has $n_F$ two-state factors with initial value $0$ and $n_L$ labels. Each label adds
-one or two factors (chosen uniformly) and has zero, one or two precondition factors among the others; goals are $n_G$
-distinct factors. In the \emph{random} distribution $n_F \in [4,7]$, $n_L \in [5,10]$, $n_G \in [2,4]$; in the
-\emph{targeted} one $n_F \in [4,8]$, $n_L \in [4,8]$, $n_G \in [2,5]$, and every precondition fact is given at least two
-achievers by adding precondition-free labels that add the fact and one random side effect (up to 15 labels), so that
-different chains can use different achievers. Adds are deterministic. Pair chains ($p = \infty$, all pairs) are added
-with probability $1/2$ (random) or always (targeted).
-
-\paragraph{Chains and check.} For each goal factor (and pair), the chain is the lexicographically smallest shortest plan of
-the causally closed abstraction, computed by breadth-first search with labels in identifier order as in our
-implementation. Tasks are kept if they are solvable and their chain graph has a cyclic component. For each kept task a
-dynamic program over subsets computes the optimal WLO cost and the number of optimal orders, and a depth-first search
-enumerates every optimal order and executes the chain labels once in that order (a label applies iff its precondition
-factors are $1$, and then sets its adds); the check fails if some optimal order does not reach all goals.
-
-\paragraph{Results.} Random: $3 \cdot 10^6$ sampled, 807 kept, cyclic components of sizes 2/3/4/5: 92/623/85/7, 715
-tasks with a component of three or more labels, optimal orders per task min 1, median 4, max 218. Targeted: $3 \cdot
-10^6$ sampled, 2\,826 kept, component sizes 2/3/4/5/7: 142/2\,290/367/27/1, 2\,684 tasks with a component of three or
-more labels, optimal orders per task min 1, median 6, max 64\,440. No optimal order of any task failed. The components
-are small (mostly three labels), which bounds what the check tests. The check covers a sub-case of Conjecture~1:
-lexicographically smallest shortest plans, deterministic adds, all factors initially $0$, and at most two preconditions
-per label; the conjecture for arbitrary shortest plans and nondeterministic adds is less supported. The script is part of
-the supplementary material.
-
-\section{Baseline Orders}
-
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \small
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{P{1.75cm}P{2.45cm}P{3.1cm}}
+\begin{tabular}{lcccc}
 \toprule
-order & relation $E$ & linearisation \\
+baseline & all (1\,499) & development (576) & random development (200) & held-out (923) \\
 \midrule
-input & $\emptyset$ & label identifier \\
-disabling graph \citep{rintanen-et-al-aij2006} & $(b,a)$ if $a$ disables $b$ & SCCs topologically, identifier inside and among them \\
-topological ranking \citep{balyo-ictai2013} & $(a,b)$ if $a$ supports $b$ & depth-first post-order, back arcs ignored \\
-relaxed layers (ours) & AND-OR reachability & by layer, then identifier \\
+relaxed layers & 19.0\% \;(420/73; 33/6) & 14.0\% \;(196/54; 30/9) & 19.9\% \;(61/14; 20/4) & 26.7\% \;(224/19; 26/3) \\
+topological ranking & 40.0\% \;(561/14; 38/2) & 34.2\% \;(296/10; 35/2) & 36.3\% \;(91/5; 24/3) & 48.7\% \;(265/4; 32/1) \\
+disabling graph & 43.1\% \;(756/3; 44/0) & 35.4\% \;(362/3; 43/0) & 42.2\% \;(131/0; 33/0) & 54.1\% \;(394/0; 39/0) \\
+input & 42.7\% \;(731/4; 44/0) & 36.7\% \;(345/2; 43/0) & 41.1\% \;(126/1; 32/0) & 51.1\% \;(386/2; 39/0) \\
 \bottomrule
 \end{tabular}
-\caption{Baseline orders. $a$ \emph{disables} $b$ if for some $f$, $a$ has a transition from a state in
-$\app_f(b)$ to a state outside $\app_f(b)$.}
-\label{tab:topo}
-\end{table}
+\caption{GC-R(20k) against each baseline, pairwise on the tasks both solve: steps saved ($1 - $ the ratio of the summed steps), (tasks with fewer/more steps;
+domains whose summed steps are smaller/larger). The random development tasks are a subset of the development set; development and held-out sets partition all 1\,499 tasks.}
+\label{tab:pairwise}
+\end{table*}
 
-\paragraph{Topological ranking.} A depth-first search is started from every label in identifier order. On
+\section{Truncated Abstractions in Detail}\label{sec:truncation}
+
+Let the \emph{fallback share} of a task be the share of its goal factors whose goal
+chain falls back to depth one (Section~\ref{P-sec:gc}). Its mean (about 1\,480 tasks each) is 0.35 on the atomic FTS, 0.34 with pruning only, 0.35 with label reduction only, 0.32 with shrinking only and 0.31 after shr. Shrinking lowers it: compared per task with the atomic FTS, shrinking only lowers it on
+191 tasks and raises it on 83 (sign test $p < 10^{-10}$), shr on 223 and 160 ($p = 0.002$), label reduction only on 90 and
+105 ($p = 0.32$). On 129 tasks (15 domains) that both orders solve on the atomic FTS and after shr, the share is at least
+20 points higher on the atomic FTS (0.66 against 0.18); there GC-R/relaxed is 1.14 [0.92, 1.38] on the atomic FTS but
+0.90 [0.83, 0.96] after shr, paired (the geometric mean of the atomic ratio divided by the shr ratio) 1.27 [1.04, 1.49]
+times worse (with 15 domains the interval may undercover; the domain sign test, 10 worse and 3 better, gives $p = 0.09$, so the effect is exploratory), while on the other 701 tasks the paired factor is 0.97 [0.91, 1.03]. An intervention on the atomic FTS is consistent with truncation as the cause. Its group are all 149 tasks with chain statistics in both representations whose share is at least 20 points higher on the atomic FTS (the 129 above plus those not solved by both orders; share 0.65), its control a random 150 of the other 1\,328 such tasks (share 0.31). With the larger abstractions of GC-R(100k), the share of the group drops to 0.46 (control: 0.28); on the 128 group tasks that relaxed layers, GC-R(20k) and GC-R(100k) all solve, GC-R/relaxed drops from 1.13 [0.91, 1.34] to 0.97 [0.77, 1.25]; paired, GC-R(100k) needs 0.86 [0.76, 0.99] times the steps of GC-R(20k) on the 131 group tasks both solve (fewer on 38, more on 7, $p < 10^{-5}$) and 0.96 [0.91, 1.00] on the 86 control tasks both solve (8/3, $p = 0.23$); the difference, 0.90 [0.79, 1.05], is not significant. FDR shows a similar pattern (Section~\ref{sec:fdrfts}).
+
+\section{Plan Validation}\label{sec:validation}
+
+The planner checks that every plan reaches a goal state of the task it solves. Independently, every GC-R(20k) run solved in any representation
+of Section~\ref{P-sec:shr} (6\,178 runs; for DFP-100 and MIASM-100 a random 200 each) was repeated from the PDDL task
+with transformation, order and plan reconstruction in one planner call, and the reconstructed plan was checked on the
+translated SAS$^+$ task and with VAL \citep{howey-et-al-ictai2004} (where VAL parses the domain): 6\,155 repetitions
+reproduced the transformed task of the real run (the label plan replays on it) and all their plans are valid; on the
+other 23 (13 airport, organic-synthesis, trucks and woodworking tasks) the transformation did not reproduce the same
+labels, and the 9 plans found there are valid too. For the baseline orders (a random 100 shr runs each, all reproduced) all 400 reconstructed plans are valid; for GC-RC, a random 200 plans replay on the FTS with copies and, mapped back by $\rho$, on the shr FTS. 
+Plan reconstruction does not depend on the order, so the GC-RC check stops at the shr FTS, whose reconstruction is checked above.
+
+\section{Placement and Abstraction Size}\label{sec:placement}
+
+Pairwise (494--528 tasks): placement is what improves on GC2D. GC-R(20k) solves 517 held-out tasks against 500 (McNemar $p < 0.001$; more in 8 domains, fewer in 1), with time ratio 0.60 ($p = 0.001$, 52 tasks of at least 1\,s), and needs 1.8\% fewer development steps (59/34, $p = 0.01$). Larger abstractions (100k) alone save 3.7\% development steps ($p < 10^{-3}$) but nothing significant on held-out tasks; on top of placement, 3.8\% steps and 19\% time on the development set, level on held-out tasks.
+
+
+\section{Distance to the Best Known Order and Search Time}
+
+\paragraph{Distance to the best known order.} A library plan is executable in $1 + $ its minimal number of breaks steps
+under its own sequence-optimal order; the smallest such value over a task's FF and LAMA plans (mapped to labels through
+the label map and validated on the transformed FTS; plans of SAT runs, found under goal-chain orders, are left out) is a
+horizon some order achieves. On the 951 of all 1\,499 tasks that have such a plan and that GC-R(20k), GC-R(100k), relaxed layers and the topological ranking all solve, the summed steps relative to this reference are 1.26, 1.22, 1.56 and 2.11 (GC2D: 1.28). The subsets differ by construction: a gap task is one on which GC2D's horizon in earlier runs exceeded the reference over all library plans, so on the other tasks GC2D was at most that reference in those runs. Gap tasks (326): 1.52, 1.47, 1.74, 2.30; the others (625): 1.06, 1.04, 1.42, 1.97; the 162 random development tasks, a subset of the latter: 1.07, 1.03, 1.35, 1.69 (GC-R(20k) matches the reference on 119 and is below it on 11; relaxed layers: 81 and 7).
+
+\paragraph{Steps and search time.} For GC-R(20k) on the development set (111 solved tasks taking at least 1\,s), the final
+satisfiable call takes 55\% of the search time and the unsatisfiable calls at the two horizons below it 43\%. The order
+also changes how hard each call is: on the 59 development tasks on which GC-R(20k) and the 100k order with layer
+insertion reach the same horizon and one of them takes at least 1\,s, their formulas differ in size by at most 5\%, yet
+their search times differ by more than a factor of two on 14. The horizon is therefore a coarse objective.
+
+
+\section{Evidence for Conjecture~\ref{P-conj:consistent}}
+
+ Random monotone tasks: $n_F \in [5,9]$ two-state factors
+(initially $0$), $n_L \in [6,10]$ labels adding one or two factors with zero to two precondition factors among the others,
+$n_G \in [2,5]$ goal factors, and for 70\% of the precondition facts an extra precondition-free achiever with a random
+side effect (at most 14 labels), so that chains can use different achievers. Chains are goal chains and all pair chains;
+for each, \emph{all} shortest plans of its causally closed abstraction are enumerated (up to 200), and up to 30 random
+combinations are drawn per task. For each combination with a cyclic chain graph, a dynamic program over subsets gives the
+optimal WLO cost, and every order the generator can produce (components in any topological order, every cyclic component in
+every optimal inner order) is executed once.
+Each run below was stopped after the stated number of tasks with a cyclic chain graph (each task with up to 30 chain
+combinations; largest cyclic components of up to nine labels with consistent chains and ten with arbitrary ones, mostly two to four).
+\begin{itemize}
+\item \emph{Arbitrary shortest chains}: 8 failing tasks among 14\,000, about one in 1\,750; every failure has inconsistent
+chains, the smallest five labels and four goal factors.
+\item \emph{Consistent chains} (combinations in which no two chains order two labels oppositely): no failure among
+19\,500 tasks (no two-label components occur, as they need opposite orders).
+\item \emph{Existence}: for every one of 20\,500 tasks with arbitrary shortest chains, \emph{some} order the generator can
+produce executes in one step; a tie-breaking rule among optimal inner orders might therefore suffice.
+\item \emph{The generator's chains} (one shortest plan per abstraction, by breadth-first search with labels in identifier
+order): no failure among 5\,228 tasks with a cyclic chain graph (components of up to seven labels).
+\item \emph{Deordered evidence} (precedences from the cover edges of each chain's deordering $D_c$ instead of consecutive
+pairs): no failure among 2\,500 tasks; the chain graphs are rarely cyclic.
+\end{itemize}
+
+An earlier check (lexicographically smallest shortest plans, as computed by breadth-first search with labels in identifier
+order, and all optimal WLO orders) found no failure on 3\,633 tasks; such chains are often, but not always, consistent.
+
+\section{Two-Way Steps}
+
+Copying all labels and ordering the copies after them in reverse gives the pattern $\prec;\prec^{-1}$ (Section~\ref{P-sec:copies} of the paper).
+
+\begin{proposition}\label{prop:twoway}
+Let $\Theta^{\leftrightarrow}$ copy every label once, ordered by $\prec^{\leftrightarrow}$: $\Lab$ by $\prec$, then the copies
+by $\succ$. Then $\hor^*_{\prec^\leftrightarrow}(\Theta^\leftrightarrow) \leq \min(\hor^*_\prec(\Theta),
+\hor^*_{\prec^{-1}}(\Theta))$, and every plan of $n \geq 1$ labels is executable in $\lceil n/2 \rceil$ steps under
+$\prec^\leftrightarrow$. For every $n$ and every order $\prec$ of $n$ labels $r_1 \prec \dots \prec r_n$, there are FTS on which both bounds are attained (the first in the sense that $\hor^*_{\prec^\leftrightarrow} = 1 = \min(\hor^*_\prec, \hor^*_{\prec^{-1}})$ can occur while $\hor^*_\prec = n$).
+\end{proposition}
+\begin{proof}
+Write $\bar\ell$ for the copy of $\ell$; plans of $\Theta^\leftrightarrow$ are mapped to plans of $\Theta$ by
+$\bar\ell \mapsto \ell$ and back (Proposition~\ref{P-prop:copies}). $\prec^\leftrightarrow$ extends $\prec$, so
+$\hor^*_{\prec^\leftrightarrow} \leq \hor^*_\prec$ by Proposition~\ref{P-prop:copies}. A step $\ell_1 \prec^{-1} \dots
+\prec^{-1} \ell_k$ is decreasing in $\prec$, so $\bar\ell_1 \dots \bar\ell_k$ is increasing in $\prec^\leftrightarrow$;
+replacing every label of a plan executable in $H$ steps under $\prec^{-1}$ by its copy gives a plan of
+$\Theta^\leftrightarrow$ in $H$ steps. For the second bound, split a plan into consecutive pairs (and possibly a last
+single label); a pair $a\,b$ is one step: $a\,b$ if $a \prec b$, else $a\,\bar b$, since every copy follows every
+original, including $a\,\bar a$.
+
+Tightness: given $\prec$ and $n$, let $r_1 \prec \dots \prec r_n$ be labels and $\Theta$ one factor that is a path
+$s_0 \to s_1 \to \dots \to s_n$ with goal $s_n$, the $i$-th transition labelled $x_i$; its only plan is $x_1 \cdots x_n$, and
+every deordering is total. With $x_i = r_{n+1-i}$ the plan is decreasing: $\hor^*_\prec = n$ and
+$\hor^*_{\prec^\leftrightarrow} = 1$ (all copies). With $x_1 x_2 x_3 x_4 \cdots = r_2\, r_1\, r_4\, r_3 \cdots$ (and $x_n = r_n$ for odd $n$) the plan alternates between \emph{peaks} (odd positions)
+and \emph{valleys} (even positions). A two-way step is an increasing run of originals followed by a decreasing run of
+copies. In the alternating plan, a step that starts at a peak holds at most two labels, and only one if it ends at a peak;
+a step that starts at a valley holds at most three, and at most two if it ends at a peak. The plan starts at a peak, so
+every step that starts at a valley directly follows a step that ends at a peak. Group the steps: each step that starts at a
+peak and ends at a peak (one label) opens a group, followed by the steps that start at a valley and end at a peak (two
+labels each) and at most one step that starts at a valley and ends at a valley (at most three); every other step starts at
+a peak and ends at a valley (at most two). Every group, and every other step, holds at most two labels per step, so at
+least $\lceil n/2 \rceil$ steps are needed under $\prec^\leftrightarrow$, while $\Theta$ needs one step under the order $x_1 \prec' \dots \prec' x_n$ of the plan itself.
+\end{proof}
+
+\section{Topological Ranking}
+
+A depth-first search is started from every label in identifier order. On
 entering $b$, the search visits the supporters of $b$ in identifier order; a label is emitted when it is left
 (post-order), and arcs to labels on the current search stack are ignored. Every label is thus placed after all
 its supporters except those that close a cycle with it.
 
-\paragraph{Relaxed layers.} This baseline is in the spirit of relaxed planning graphs
-\citep{hoffmann-nebel-jair2001}. Let $\mathit{Rch}_f = \{s^0_f\}$ for all $f$. In pass $i = 0, 1, \dots$, every
-label not yet layered with $\app_f(\ell) \cap \mathit{Rch}_f \neq \emptyset$ for all $f$ gets layer
-$\lambda(\ell) = i$; then the layered labels are visited in identifier order, and every transition $(s,t) \in
-T_f(\ell)$ with $s \in \mathit{Rch}_f$ adds $t$ to $\mathit{Rch}_f$ immediately. The passes end when no label is
-layered and no state is added; labels never layered get $\lambda(\ell) = \infty$. Because states are added
-immediately, layers can depend on the identifiers and are in general lower than the layers of a relaxed planning
-graph.
-
-
-\section{Reachability Placement}
-
-Let $V_R \subseteq V_C$ be the labels in a
-pair of consecutive distinct labels of some chain and $c_1, \dots, c_m$ their order. Replaying them on every factor
-as sets of states gives $Q_0(f) = \{s^0_f\}$ and $Q_i(f) = T_f(c_i)[Q_{i-1}(f)]$ if this image is non-empty and
-$Q_{i-1}(f)$ otherwise, where $T[Q] = \{t \mid s \in Q, (s,t) \in T\}$. Gap $q \in \{0,\dots,m\}$ is the position
-before $c_{q+1}$. For $\ell \notin V_R$ let $\gamma(\ell)$ be its gap after layer insertion, and
-\[
-\dist(\ell, q) = \sum_{f \in \pre'(\ell)} \ \min_{s \in Q_q(f),\, t \in \app_f(\ell)} \delta_f(s,t),
-\]
-where $\pre'(\ell)$ are the factors of $\pre(\ell)$ with at most 3000 states, $\delta_f$ is the distance in the
-graph of all non-self-loop transitions of $f$, and unreachable targets count $2^{30}$. Label $\ell$ moves to the gap
-$q \geq \gamma(\ell)$ minimising $(\dist(\ell,q), q - \gamma(\ell))$, but only if $\dist(\ell,\gamma(\ell)) -
-\dist(\ell,q) \geq \theta$ (default $\theta=1$); within a gap the moved labels keep their order. The rationale: a
-label is placed where a state in which it applies is closest to the states the chain labels have reached.
 
 \section{SCC Precedences and the SCC Repair}
 
 Restrict the graph of factor $f$ to the states reachable from $s^0_f$ and let
 $\mathcal{C}_f$ be its strongly connected components. A label $\ell$ with at least one transition from a reachable
 state is \emph{pinned} in $f$ to $[Z,Z]$ if all its transitions from reachable states, self-loops included, lie
-inside $Z \in \mathcal{C}_f$, and to $[Z,Z']$ if all of them lead from $Z$ to some $Z' \neq Z$.
+inside $Z \in \mathcal{C}_f$, and to $[Z,Z']$ if all of them lead from $Z$ to one and the same component $Z' \neq Z$.
 
 \begin{proposition}\label{prop:scc}
 Let $a$ be pinned to $[Z_1,Z_2]$ and $b$ to $[Z_3,Z_4]$ in $f$. In every plan, every occurrence of $a$ precedes every
@@ -331,10 +224,13 @@ The \emph{SCC repair} of an order $\prec_0$ returns the linear extension of thes
 algorithm with priority $\prec_0$. It is computed on a gadget with an entry and an exit node per component:
 $\mathrm{in}_Z \to \mathrm{out}_Z$, $\mathrm{out}_Z \to \mathrm{in}_{Z'}$ for every arc of the condensation,
 $\mathrm{in}_Z \to a \to \mathrm{out}_Z$ for $a$ pinned to $[Z,Z]$, and $\mathrm{out}_Z \to a \to \mathrm{in}_{Z'}$ for $a$
-pinned to $[Z,Z']$. A case distinction over the two pin types of $a$ and of $b$ shows that $b$ is reachable from $a$ in
-the gadget iff Proposition~\ref{prop:scc} orders $a$ before $b$: a path from $a$ leaves through $\mathrm{out}_{Z_1}$ (pin
-$[Z_1,Z_1]$) or $\mathrm{in}_{Z_2}$ (pin $[Z_1,Z_2]$) and reaches $b$ exactly through $\mathrm{in}_{Z_3}$ or
-$\mathrm{out}_{Z_3}$ as required by (i) or (ii). Precedences from different factors can form cycles only among labels
+pinned to $[Z,Z']$. Then $b$ is reachable from $a$ in the gadget iff Proposition~\ref{prop:scc} orders
+$a$ before $b$. Proof: component nodes reach exactly $\mathrm{out}_Z$ from $\mathrm{in}_Z$ and both nodes of every component
+strictly after $Z$ in the condensation. The only successor of $a$ is $\mathrm{out}_{Z_1}$ if $Z_1 = Z_2$ and
+$\mathrm{in}_{Z_2}$ otherwise, and the only predecessor of $b$ is $\mathrm{in}_{Z_3}$ if $Z_3 = Z_4$ and $\mathrm{out}_{Z_3}$
+otherwise. If $Z_1 = Z_2$, $b$ is reachable iff $Z_3$ is strictly after $Z_1$ (case~(i)) or $Z_3 = Z_1 \neq Z_4$ (case~(ii),
+via $\mathrm{out}_{Z_1}$). If $Z_1 \neq Z_2$, $b$ is reachable iff $Z_3 = Z_2$ (case~(ii)) or $Z_3$ is strictly after $Z_2$
+(case~(i)). Precedences from different factors can form cycles only among labels
 that cannot all occur in one plan; such cycles are broken by releasing the waiting label smallest in $\prec_0$.
 
 
@@ -343,6 +239,12 @@ Whether the repair can increase $\hor^*$ is open. A step containing both $a$ and
 single precedence costs nothing, but Kahn's algorithm also moves labels that are not involved in any precedence.
 
 \section{Offline Scores}
+
+The offline score of an order is the smallest horizon that some library plan, deordered, reaches under it. The library
+contains plans found by SAT runs under goal-chain orders, so it favours these orders. Table~\ref{tab:bias} scores the
+orders on two reduced libraries. On the library without goal-chain runs, GC2D loses its lead over GC1 and the
+incremental variant, and placement looks harmful; on the neutral library, which keeps only FF and LAMA plans, GC2D with placement is best. For this
+reason offline scores served only for screening: adopted variants were confirmed in real runs, but the chain-contiguous key and the rejection of some variants (Section~\ref{sec:appendix}) rest on offline scores with neutral plans.
 
 \begin{table}[t]
 \centering
@@ -365,12 +267,236 @@ disabling graph & 4411 & 163/313 & 7499 & 72/318 \\
 random & 5791 & 13/482 & 7511 & 98/355 \\
 \bottomrule
 \end{tabular}
-\caption{Offline scores on the two reduced libraries (553 and 500 development tasks) and tasks better/worse than GC2D;
-no shift except in the second row.}
+\caption{Offline scores on two reduced libraries: \emph{without GC runs} drops the plans found by SAT runs under
+goal-chain orders (553 development tasks with plans and all orders), \emph{neutral} keeps only FF and LAMA plans (500
+such tasks; 518 development tasks have neutral plans at all). Tasks better/worse than GC2D; no shift except in the second row.}
 \label{tab:bias}
 \end{table}
 
+\section{Step-Optimal Chains}
+
+By Theorem~\ref{P-thm:decomposable}(2) the generator's only loss on independent goals
+is a chain that is not step-optimal. Under the generator's order $\prec$, a plan of $\Theta|_{X_c}$ with the fewest
+steps is found by \emph{sweeps} through $\Pi(X_c)$ that visit the labels in $\prec$ order and apply each to every state
+reached so far; since a step applies each label at most once and in $\prec$ order, $k$ such sweeps reach exactly the states reachable in $k$ steps (the set-of-states counterpart of the 0-1 search of Proposition~\ref{P-prop:eval}). The
+\emph{step-optimal} generator replaces every chain whose sweep plan needs fewer steps, recomputes the order, and repeats
+(three rounds).
+
+
+\section{Variants in Real Runs}
+
+Table~\ref{tab:variants-real} lists the real runs of the variants of the second round on the development set. Its sums are
+over the 480 tasks all of its orders solve, a different basis than the paper's Table~\ref{P-tab:real} (466 tasks).
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lrrrr}
+\toprule
+order & solved & $\Sigma\hor$ & b/w & time \\
+\midrule
+input & 499 & 2463 & 3/312 & 3.33 \\
+relaxed layers & 521 & 1804 & 33/152 & 2.02 \\
+GC2D & 531 & 1583 & -- & 1.00 \\
+GC-R(100k) & 533 & 1502 & 95/41 & 0.65 \\
+\quad step-optimal (Python) & 536 & 1492 & 100/39 & 0.78 \\
+\quad step-optimal (C++) & 530 & 1495 & 103/41 & 0.66 \\
+\quad pairs by interaction & 535 & 1501 & 95/41 & 0.72 \\
+\quad relaxed-plan evidence & 531 & 1542 & 83/67 & 0.99 \\
+\quad A$^*$ chains & 535 & 1521 & 81/46 & 0.82 \\
+\bottomrule
+\end{tabular}
+\caption{Development set (576 tasks): solved; $\Sigma\hor$, tasks better/worse than GC2D, and the geometric mean
+search-time ratio to GC2D on the 480 tasks all orders solve (time: tasks taking at least 1\,s).}
+\label{tab:variants-real}
+\end{table}
+
+\section{FDR versus FTS in Detail}\label{sec:fdrfts}
+
+\paragraph{Atomic FTS and FDR.} The FDR planner of Section~\ref{P-sec:fdr} of the paper plans on the same atomic FTS with an encoding
+that satisfies Assumption~\ref{P-ass:encoding} as well, and our port computes the same relaxed layers and goal chains. On
+the tasks both planners solve, the horizons agree on 773 of 774 for relaxed layers and on 805 of 806 for GC-R(20k), a
+cross-check of two independent implementations of orders and encodings (both disagreements are mystery prob10, one step against two, probably a difference in the translated tasks); for the topological ranking, whose two
+implementations break ties differently, they agree on 504 of 736. For relaxed layers and goal chains, the FDR horizons of Section~\ref{P-sec:fdr} on these tasks are therefore those of the atomic FTS (the FDR planner's GC-R(20k) with $T = 5$\,s; not coverage or time, as encodings and limits differ), and the FDR analysis finds the same group of truncated abstractions (below).
+
+
+
+This section gives the full analysis summarised in Section~\ref{P-sec:fdr} of the paper.
+
+The rest of this section compares the FDR runs with the FTS runs of Section~\ref{P-sec:results} (shr,
+Section~\ref{P-sec:transform}; the optimised encoding of Section~\ref{P-sec:steps}; 60\,s). The two
+representations differ in two respects: relaxed layers solve more FDR tasks, and on the suite goal chains save less over
+relaxed layers on FDR. 1\,447 of the 1\,499 FTS tasks are in the FDR suite (the others belong to domains or problem
+files outside it). The time limits differ (30\,s vs 60\,s), so ``solved in both representations'' selects tasks that the
+FDR planner solves within 30\,s. Ratios below are geometric means of per-task step ratios with 95\% bootstrap intervals
+that resample domains, since tasks of one domain are not independent.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{fdr-scatter.pdf}
+\caption{FDR runs (sigma, 30\,s) and FTS runs (optimised encoding, 60\,s). GC-R(20k) and ``all ancestors'' (no state budget)
+on FDR use the time budget $T = 5$\,s. (a), (c), (h), (i): steps (horizon of the first plan) of two orders on the tasks
+both solve; marker area grows with the number of tasks at that point; blue circles: tasks with an FTS counterpart,
+orange triangles: the 748 FDR tasks without one (only those solved by both orders appear). (b): time to a plan
+including the order computation; times below 0.01\,s are drawn at 0.01\,s, unsolved runs beyond the dashed lines at
+30\,s. (d)--(g): tasks both orders solve in both representations (757; (e) 747 with an all-ancestors plan, (f) 644 with an FF plan); red crosses: tasks where goal chains fall back to depth one for at least 20 percentage points more of
+the goals on FDR than on FTS (121 tasks), blue circles: the rest. (d) GC-R/relaxed step ratio on FTS versus FDR; (e) FDR
+step ratio to relaxed layers of GC-R(20k) versus all ancestors; (f) the ratio of (d) on one FF plan per task, scored
+offline; (g) difference of the fallback shares (FDR minus FTS) against $\ln(\text{ratio on FDR}) - \ln(\text{ratio on FTS})$ for the ratios
+in (d); the dashed line marks the 20-point split. Ratios in (d)--(g) are jittered by up to 6\% for visibility only.}
+\label{fig:fdr-scatter}
+\end{figure*}
+
+\paragraph{Coverage.} The 79-task lead of relaxed layers comes from the 748 tasks that are not in the FTS task set, where relaxed
+layers solve 397 and GC-R(20k) 283; on the 1\,447 tasks with both representations goal chains solve more in either
+(FTS 1\,024 vs 983, FDR 836 vs 801). The difference lies in three domains, miconic ($+68$ for relaxed layers), logistics00
+($+32$) and tetris ($+10$), which the FTS experiments cannot show: the shr transformation solves every miconic and
+logistics task without search. It is a real weakness of goal chains on these FDR tasks. The order computation does not
+explain it (median 0.5\,s, at most 5.8\,s on the 110 lost tasks). On the 32 logistics00 and 10 tetris tasks that only relaxed layers solve (here equal to the net differences, as goal chains solve no task there that relaxed layers miss), the run of GC-R(20k) times out in a call at a horizon above the one at which relaxed layers find a
+plan: goal chains need more steps there, although on the logistics tasks both solve they need fewer (219 vs 258). Of the
+68 miconic tasks, 26 time out above the horizon of relaxed layers, 25 at it and 17 below it; on the tasks both solve
+goal chains need more steps (161 vs 114). Most of the time goes into the call that does not finish: the finished calls
+take 216\,s of the 2\,040\,s spent on the 68 tasks. On miconic s11-0 the formulas of both orders have the same size
+(7\,794 clauses at horizon~2); relaxed layers find a plan at horizon~2 in 4\,ms, whereas goal chains need horizon~4, and
+kissat takes 6.7\,s and 72\,s to prove horizons 2 and~3 unsatisfiable before the satisfiable call at horizon~4 takes
+0.02\,s. The larger horizon costs little in itself; what costs is that the unsatisfiable calls below it are hard. Rerun for 600\,s, the call that was unfinished at 30\,s proves unsatisfiable on 43 of the 68
+miconic tasks that only relaxed layers solve and is still running after 600\,s on the other 25; 15 tasks are then solved,
+all but one at a larger horizon than with relaxed layers, and 53 remain unsolved.
+
+A length schedule that interleaves the calls of several horizons \citep{rintanen-et-al-aij2006} need not finish them.
+With horizons $1, 2, 3, \dots$, at most four open calls and one-second turns in round robin (equal shares), GC-R(20k)
+solves 116 instead of 82 miconic tasks and 75 instead of 69 logistics00 tasks; relaxed layers solve 150 (unchanged) and
+104 (instead of 101), so the gap shrinks from 68 to 34 and from 32 to 29 tasks. It is no general remedy at this
+granularity: on the development sample it changes coverage by at most three tasks (GC-R(20k) 401 instead of 400 in the same batch of runs, 398 in Table~\ref{tab:fdr-dev},
+relaxed layers 389 instead of 386), makes the solved tasks slower (time ratios 1.17 and 1.29, tasks taking at least
+1\,s), and in tetris, whose formulas have about a million clauses per horizon, relaxed layers drop from 14 to 6 solved
+tasks, since every open call first generates its whole formula.
+
+\paragraph{Gain over relaxed layers on the paired tasks.} On the 757 tasks that both orders solve in both representations, GC-R/relaxed is 0.82 [0.74, 0.89] on FTS and 0.83 [0.74, 0.92] on FDR (panel (d)); per domain FDR is relatively worse in 16 of 42 domains and better in 15. On one FF plan per task, scored offline (644 of these tasks, panel (f)), it is 0.88 [0.81, 0.94] on FTS and 0.84 [0.77, 0.91] on FDR. The offline comparison is not on identical
+evidence: label reduction merges operators, so the deordering of the same plan differs between the representations.
+On average, goal chains gain as much over relaxed layers on FDR as on FTS.
+
+\paragraph{Where FDR is worse: truncated abstractions.} The average hides a group of tasks where goal chains do worse on
+FDR. A goal chain is an abstract plan in the product of a goal factor and its ancestors; when this product exceeds the
+state budget, ancestors are dropped and, if needed, the chain falls back to depth one. FTS factors are shrunk, atomic FDR
+variables are not, so the fallback share is higher on FDR (0.25 vs 0.20 of the goals on average over the 757 paired tasks; Section~\ref{P-sec:shr} of the paper averages over all tasks with chain statistics, hence its higher values). Our explanation
+concerns the truncation that FDR adds, so we split the paired tasks by the difference of the shares (FDR minus FTS), at
+20 percentage points; thresholds from 5 to 30 points give the same picture (mean difference of log ratios 0.20--0.23 above, $-0.02$ to $-0.03$ below). Above it (121 tasks, 14 domains), GC-R/relaxed is 0.92 [0.85, 0.97] on FTS but 1.15 [0.95, 1.33] on FDR; below it (636 tasks), 0.80 [0.72, 0.88] and 0.78 [0.69, 0.86]. Offline the high group shows the same direction (0.95 vs 1.00; below, 0.87 vs 0.82). Within each representation the fallback share is only weakly related to
+the step ratio (rank correlation of the own log ratio with the own share: FTS $-0.18$, FDR $0.15$); the difference of the log ratios correlates with the difference of the shares at 0.20. On FTS, tasks with more fallbacks even have slightly
+better ratios, so the fallback share alone does not measure harm.
+
+This is an association, and the high group is concentrated in 14 domains (pegsol 39 tasks, parcprinter 29, satellite 14, rovers 13, tpp 10, driverlog 5, \dots), so domain properties may drive both the fallbacks and the step ratio. Within
+the 13 domains that have tasks on both sides of the split, the high-fallback tasks are relatively worse on FDR in 8 and
+better in 2 (sign test $p = 0.11$): in line with the explanation, not conclusive. Three variants of the FDR order,
+compared with GC-R(20k) on the same tasks (paired ratios, domain-resampled intervals; all with $T = 5$\,s; GC-R(100k): 121 and 628 tasks, all ancestors: 119 and 628, depth one: 121 and 629 of the 121 and 636 tasks of the two groups have a plan) test it more directly.
+\begin{itemize}
+\item \emph{Larger budget} (GC-R(100k)): the fallback share of the high group drops from 0.65 to 0.45. Its steps drop by 16\% (ratio 0.84 [0.75, 0.98]); in the other group they do not change (0.99 [0.96, 1.03]). GC-R/relaxed of the high group becomes 0.97, close to FTS, where the same larger budget changes nothing (0.92 and 0.91).
+\item \emph{All ancestors without state budget}: the fallback share drops to 0.04, but on 28 of the 121 tasks the time budget leaves goals without a chain (a wall-clock count that depends on machine load), so the
+truncation by states is partly replaced by one in time; the high group's steps drop by 10\% (0.90 [0.84, 0.98]), GC-R/relaxed becomes 1.03, about half of the gap to
+FTS in log terms.
+\item \emph{Depth one for every goal}, i.e.\ uniform shallow chains instead of a mixture of truncated depth-two and
+fallback chains: 0.94 [0.90, 1.00] in the high group, not significant, and 7\% more steps in the other group (1.07 [1.01, 1.17]).
+\end{itemize}
+So where FDR truncates, a larger budget brings goal chains to their FTS level, while the same budget does nothing on FTS.
+The gain is not proportional to the fallback share (the larger budget removes a third of the fallbacks and gains most),
+so the share is a coarse measure of truncation, which also drops ancestors without a fallback; whether mixing depths is
+itself harmful remains open.
+
+\paragraph{Repeated orders.} Copying every operator and repeating the order within a step ($\prec;\prec$, and
+$\prec;\prec;\prec$) lets a step run through the order two or three times. On the development sample (GC-R(20k),
+$T = 5$\,s) this removes 38\% and 50\% of the steps on the tasks both solve, but the formula per step grows by a factor
+of 1.87 and 2.73, search time by 1.41 and 1.62 (geometric means, tasks taking at least 1\,s), and the planner solves 383
+and 374 tasks instead of 400 (GC-R(20k) with $T = 5$\,s in the same batch; 398 in Table~\ref{tab:fdr-dev}); repeating relaxed layers likewise solves 381 instead of 386. Fewer
+steps bought with a larger formula do not pay. Nor does concatenating goal chains and relaxed layers (the second order
+on copies), whose horizon is at most the smaller one (Proposition~\ref{P-prop:copies}): 35\% and 46\% fewer steps than
+either, but 386 tasks solved, and 122, 83, 7 in miconic, logistics00, tetris (goal chains 82, 69, 4; relaxed layers 150,
+101, 14).
+
+
+\section{Hypotheses of Corollary~\ref{P-cor:pipeline}}
+
+ On the 1\,443 tasks for which the Python reimplementation of
+GC-R(20k) stored its chains (its chains equal the C++ ones on 27 of 30 sampled tasks; the real horizons below are those of
+the C++ orders), every goal factor not satisfied initially has a goal chain on 1\,441, but the goal chains are
+serialisable on at least 201 (14\%; checked by replaying the concatenation in goal-factor order and a greedy search,
+which can miss serialising orders; mostly
+transport, elevators and gripper). There the bound holds (it is checked with the Python chains against the horizons of the C++ orders, so this is not automatic) and is loose (summed real horizons 219 against
+summed bounds 3\,212, median 1 against 14): it charges one step per goal chain, while the real plans interleave the goals.
+
+
+\section{FDR Development Sample}
+
+The development sample has 691 tasks: at most six per domain directory of the IPC collection (117 directories, STRIPS tasks after translation). Goal chains need about half the steps of the topological ranking and 19\% fewer than relaxed layers; all causal ancestors with a time budget ($T = 5$\,s) need 4.4\% fewer steps than GC-R(20k) and solve the most tasks (407 vs 398). Without shrinking, the shift becomes quadratic on tasks with many operators applicable everywhere, and goal chains of tasks with hundreds of goal variables take minutes, hence the limits of Section~\ref{P-sec:fdr}.
+
+
+Table~\ref{tab:fdr-dev} gives the results discussed in Section~\ref{P-sec:fdr} of the paper.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrr}
+\toprule
+order & solved & steps & vs GC-R & no call \\
+\midrule
+topological ranking & 387 & 1632 & 17/252 & 4 \\
+relaxed layers & 386 & 1048 & 50/133 & 1 \\
+GC2D & 385 & 871 & 23/53 & 37 \\
+GC-R(20k) & 396 & 845 & -- & 37 \\
+GC-R(100k) & 390 & 813 & 42/15 & 99 \\
+$d=1$ & 398 & 867 & 37/47 & 32 \\
+$p=4$ & 394 & 841 & 11/6 & 35 \\
+$B=1$M & 398 & 832 & 41/25 & 56 \\
+$d=\infty$, no $B$ & 384 & 801 & 63/22 & 101 \\
+GC-R(20k), $T=5$\,s & 398 & 845 & 1/0 & 1 \\
+GC-R(100k), $T=5$\,s & 400 & 818 & 45/19 & 1 \\
+$d=1$, $T=5$\,s & 402 & 867 & 37/48 & 1 \\
+$B=1$M, $T=5$\,s & 403 & 833 & 42/26 & 1 \\
+$d=\infty$, no $B$, $T=5$\,s & 407 & 808 & 63/27 & 1 \\
+FF plan on GC-R(20k) & 464 & 681 & 104/4 & 36 \\
+\bottomrule
+\end{tabular}
+\caption{FDR development sample (691 tasks, sigma encoding, 30\,s). Steps: sum of the horizons on the 336 tasks all
+orders solve. vs GC-R: tasks with fewer / more steps than GC-R(20k) among those both solve. No call: unsolved tasks whose order
+computation did not finish within the limit. The other goal-chain rows are GC-R(20k) with the parameters shown changed ($d$:
+ancestor depth, $p$: pair partners, $B$: state budget, $T$: time budget for the chains; $d = \infty$: all causal ancestors;
+``no $B$'' keeps the per-search bound $N$). FF plan: the plan-evidence generator of Section~\ref{sec:appendix} (sequence-optimal
+order of an FF plan, slot insertion into GC-R(20k), with its selection rule).}
+\label{tab:fdr-dev}
+\end{table}
+
+\section{Offline Scores of the FDR Variants}
+
+Variants as in Section~\ref{sec:appendix} and Table~\ref{tab:variants}, on FDR tasks (Section~\ref{P-sec:fdr} of the paper). With one FF plan per task as evidence (744 tasks of a larger pool of at most 20 tasks per domain directory that have an FF plan and orders of all variants; steps of the deordered plan
+under the order), relative to GC-R(20k) (13\,742 steps): budget $B = 1$M 13\,506, all ancestors without state budget
+13\,534, $d = 1$ 13\,587, $p = 4$ 13\,602, GC-R(100k) 13\,633, triples 13\,660, step-optimal chains 13\,694,
+relaxed-plan evidence 13\,717; level ($\pm 0.1\%$): reachability placement of all chain labels, GC1, serialising key,
+goal agenda (no orderings found), critical copies, interaction pairs, $d \in \{3, 4\}$, simulated arrangement; worse:
+SCC repair 13\,776, interleaved chains 13\,815, asap 13\,847, $p = 0$ 13\,856, GC2D 14\,033, landmark merge 14\,048, jit
+14\,551, landmark sort 14\,558, relaxed layers 14\,757, support insertion 14\,909, disabling graph 15\,235, input
+16\,325, topological ranking 17\,119.
+
 \section{Further Variants}\label{sec:appendix}
+
+\paragraph{Second round.} The following variants were implemented in a Python reimplementation of GC2D (its chains equal
+the C++ chains on 27 of 30 sampled tasks; the rest differ by about 2\% in the state budget accounting) on top of GC-R(100k), and scored on the neutral library (518 development tasks; the base needs 6\,123 steps). Numbers are
+steps and tasks better/worse than the base.
+\begin{itemize}
+\item \emph{A$^*$} for the abstract plans with the largest single-factor goal distance: 6\,197 (32/68). It generates
+almost as many states as breadth-first search (580M vs 586M), since ancestors have no goal and contribute $0$. With
+exact goal distances of two-factor products (at most 50k states) as heuristic, 26\% fewer states and 8\% fewer depth-1
+fallbacks on 80 tasks, but no better orders (713 vs 715, 12/13).
+\item \emph{Pairs by interaction}: each goal factor is paired with the goal factors whose chains do not serialise in
+either order: 6\,114 (33/24). \emph{Triples} of a goal factor and its two strongest such partners: 6\,140 (35/47).
+\item \emph{Relaxed-plan evidence}: an FF-style relaxed plan as additional evidence with weight $1$ against $10$ for the
+chains, so that the labels outside the chains are ordered by it: 6\,154 (111/115).
+\item \emph{Serialising key}: chains ordered by a greedy goal order whose concatenated chains form a plan; such an order
+exists on only 9\% of the tasks: 6\,122 (1/0).
+\item \emph{Reachability placement replaying all chain labels} (including single-label chains): 6\,139 (14/24).
+\item \emph{Local search on the abstractions' horizons}: labels of cyclic components are moved if the sum over chains of
+$\hor^*_\prec(\Theta|_{X_c})$, computed by sweeps, decreases: improving moves on 48 of 576 tasks, 6\,150 vs 6\,151 (5/5; on the 576 tasks with a result for both, a different base than the 6\,123 above).
+\end{itemize}
 
 The variants below were implemented and evaluated on the development set (R1 or offline) but did not improve on GC2D;
 Table~\ref{tab:variants} lists all variants.
@@ -407,7 +533,7 @@ $Y'$ of their applicable states in $h$, then $(h, Y')$ is a landmark reached bef
 enters the first and $b$ the second (at most 400 pairs per ordering). The \emph{landmark merge} uses $\W = 1000\,\W_{GC}
 + 5\,\W_{\prec_{GC2D}} + 10\,\W_{LM}$, where $\W_{\prec}$ is the graph of consecutive pairs of $\prec$; as the second
 term covers all labels, $V = \Lab$. As $\W_{LM}$ does not stem from sequences, this generator is not evidence-based in the sense of
-Section~5 of the paper (worse in R1: 298 vs 283). \emph{Landmark sort} sorts an order stably by the level of
+Section~\ref{P-sec:framework} of the paper (worse in R1: 298 vs 283). \emph{Landmark sort} sorts an order stably by the level of
 the landmarks the labels enter (worse offline).
 
 \paragraph{Evidence from other searches.} These generators use a sequence $\omega$ computed by another search: its
@@ -449,7 +575,7 @@ SCC repair, landmark sort & any order & & & \\
 label copies & FTS transformation & & copy after chain predecessor & \\
 \bottomrule
 \end{tabular}
-\caption{All variants. Baselines: Table~\ref{tab:topo}.}
+\caption{All variants. Baselines: Table~\ref{P-tab:topo}.}
 \label{tab:variants}
 \end{table*}
 

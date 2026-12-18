@@ -1,12 +1,6 @@
 \begin{thebibliography}{10}
 \providecommand{\natexlab}[1]{#1}
 
-\bibitem[{Balyo(2013)}]{balyo-ictai2013}
-Balyo, T. 2013.
-\newblock Relaxing the Relaxed Exist-Step Parallel Planning Semantics.
-\newblock In \emph{Proceedings of the 25th IEEE International Conference on
-  Tools with Artificial Intelligence (ICTAI 2013)}, 865--871.
-
 \bibitem[{Cooper, Harvey, and Kennedy(2001)}]{cooper-et-al-2001}
 Cooper, K.~D.; Harvey, T.~J.; and Kennedy, K. 2001.
 \newblock A Simple, Fast Dominance Algorithm.
@@ -35,6 +29,13 @@ Hoffmann, J.; and Nebel, B. 2001.
 Hoffmann, J.; Porteous, J.; and Sebastia, L. 2004.
 \newblock Ordered Landmarks in Planning.
 \newblock \emph{Journal of Artificial Intelligence Research}, 22: 215--278.
+
+\bibitem[{Howey, Long, and Fox(2004)}]{howey-et-al-ictai2004}
+Howey, R.; Long, D.; and Fox, M. 2004.
+\newblock {VAL}: Automatic Plan Validation, Continuous Effects and Mixed
+  Initiative Planning Using {PDDL}.
+\newblock In \emph{Proceedings of the 16th IEEE International Conference on
+  Tools with Artificial Intelligence (ICTAI 2004)}, 294--301.
 
 \bibitem[{Richter, Helmert, and Westphal(2008)}]{richter-et-al-aaai2008}
 Richter, S.; Helmert, M.; and Westphal, M. 2008.
