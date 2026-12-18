@@ -44,6 +44,10 @@ VARIANTS = {
     "agenda": "chain_order=agenda",
     "s100k_agenda": "max_states=100000,state_budget=1000000,chain_order=agenda",
     "s100k_agenda_reach": "reach:max_states=100000,state_budget=1000000,chain_order=agenda",
+    "s100k_stepopt_reach": "reach:max_states=100000,state_budget=1000000,step_optimal_rounds=3",
+    "s100k_stepopt": "max_states=100000,state_budget=1000000,step_optimal_rounds=3",
+    "gc2d_reach": "reach:max_states=20000",
+    "gc2d_reach_hadd": "reach:max_states=20000,leftover_hadd=true",
 }
 lock = threading.Lock()
 
@@ -90,7 +94,7 @@ def run(t, name, a):
                         break
             finally:
                 timer.cancel(); p.kill(); p.wait()
-    rec = dict(task=t, variant=name, ok=order is not None, time=round(time.time() - t0, 1))
+    rec = dict(task=t, variant=name, ok=order is not None, time=round(time.time() - t0, 1), goalchains=gcline)
     if order:
         open(out, "w").write("\n".join(map(str, order)) + "\n")
     if hints is not None:

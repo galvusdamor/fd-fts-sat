@@ -316,3 +316,236 @@ over 150 labels (Eades-Lin-Smyth fallback): openstacks-sat11 (2 tasks, max 232),
 29 of 1017 MaxSAT calls unproven (termes 13, floortile 11, pegsol 4, visitall 1). Dev set (572): GC2D,
 100k, depth3-100k never exceed 150 (max 97 / 130 / 130); 200k once (floortile-sat11 seq-p10-019, 168).
 Output: ~/data/claude-jobs/abf93c5f/orders/sccstat/.
+
+## Work plan after the paper: variants 1-7 (2026-11-21)
+
+Prototype `chain_lab.py` (Python GC2D: same ancestors / bisection / budget / pairs, RC2 for WLO; chain pairs
+identical to C++ on 27/30 tasks, the rest differ by ~2% explored-state accounting; labels acting identically
+on a product are merged, 20x faster). Outputs in ~/data/claude-jobs/abf93c5f/orders/lab/.
+
+Offline, neutral library, 518 dev tasks, vs py_100k_reach (6123):
+cpp_100k_reach 6084 (72/43), v6_interact 6114 (33/24), v1_stepopt 6120 (27/23; changes chains on 30% of
+tasks), v3_serial 6122 (1/0; a serialising goal order exists on only 9% of tasks), v5b_reachall 6139 (14/24),
+v6_triples 6140 (35/47), v5a_relaxed 6154 (111/115), v4_astar 6197 (32/68), v14 (A*+stepopt) 6216 (44/91),
+v4_astar_20k 6310 (54/134), py_gc2d 6355, gc2d 6360. v2 (local search on sum of abstraction horizons):
+6150 vs 6151, moves on 48/576 tasks.
+A* with max single-factor goal distance generates about as many states as BFS (580M vs 586M) and does not
+reduce depth-1 fallbacks (2464 vs 2456): heuristic too weak (ancestors have no goal). Two-factor pattern
+heuristic (v4_pair) under test. Selective copies prepared (all 189 tasks/949 copies, crit 170/563,
+crit1 184/759) for real runs (script lab/real_lab.sh).
+
+Real runs (2026-11-22, sigma_bs, kissat, 60 s, 4 jobs on CPUs 0-3, frozen binary downward-real-1121,
+576 dev tasks; results lab/real/): solved / sum H on the 505 commonly solved / better-worse vs py_100k_reach /
+search time on common:
+  gc2d 519 / 1704 / 40-96 / 802 s;  cpp_100k_reach 519 / 1621 / 34-31 / 652 s;  py_100k_reach 521 / 1625 / - / 658 s;
+  v1_stepopt 523 / 1613 / 22-12 / 648 s (best: -0.7% vs py100k, -5.3% vs gc2d, 106-42 vs gc2d);
+  v6_interact 521 / 1622 / 20-15 / 716 s;  v5a_relaxed 519 / 1669 / 30-73 / 723 s;  v4_astar 522 / 1642 / 21-39 / 662 s.
+Selective copies on top of py_100k_reach (tasks whose chains repeat a label; lab/real_copies_*):
+  all: 189 tasks, 949 copies, H 579 -> 510 (-11.9%), 50 better / 0 worse, search -10%;
+  crit (only chains with maximal breaks): 170 tasks, 563 copies, H 543 -> 481 (-11.4%), 45/0, search -15%;
+  crit1: 184 tasks, 759 copies, -11.7%, 46/0, search -9%.  Copies now save time (earlier +31%).
+Two-factor A* heuristic (pair products <= 50k states, 80 tasks): -26% generated states, -8% depth-1 fallbacks,
+but offline level (713 vs 715, 12/13) -> A* is a performance tool, not a quality gain.
+
+C++ port (wt-unified, label-orders branch, uncommitted at time of writing):
+* dedup_product_labels (default on): labels acting identically on a product are merged in product_bfs. 100k orders
+  byte-identical on all 573 tasks both binaries finished; order time sum 3383 s -> 1903 s (-44%), mean 5.9 -> 3.3 s,
+  max 298 -> 90 s, 3 fewer timeouts at 300 s (4 jobs, idle machine).
+* step_optimal_rounds (default 0): sweeps in each chain's product under the current order (product_sweep), replace if
+  fewer steps, re-merge. Changes 177/576 orders; order time x3.2 vs dedup.
+R4 second batch (lab/real2, lab/real_copystep_*), 502 commonly solved:
+  cpp_stepopt 516 solved / 1598 / 17-17 vs cpp_100k_reach (1600) -> level, 3 fewer solved; py v1 523 / 1593 / 44-37.
+  Copies on the v1_stepopt base (136 tasks): crit -11.3% steps (38/0), search -10%; all -12.1% (39/0), search +38%,
+  solved -2. => critical copies are the robust win (both bases: ~-11% steps, -10..-15% search time, never worse).
+
+Final ablations (2026-11, real runs, sigma_bs, 60s, CPUs 0-3):
+  Placement: GC-R(20k) (= GC2D + reach placement) 490 held-out solved vs GC2D 475 (McNemar p<0.001), time 0.60 on 473
+  common, dev steps -1.5% (56/34, p=0.03). 100k with layer insertion alone: no coverage gain (473 held-out).
+  GC-R(100k) vs GC-R(20k): dev -3.0% steps, -16% time (68/27, p<1e-4; time p=0.04); dev-random part 16/7 (p=0.09);
+  held-out level (17/15, time 1.04). => placement essential, GC-R(20k) the cheaper default (order 1.0s vs 3.3s).
+  GC-R(100k) vs GC2D: dev -4.6% (104/47), random part -3.0% (ns), held-out 17 vs 3 only-solved (p=0.003), time 0.66 pairwise.
+  Shift ablation (no shift vs shift): GC2D +3.8% steps (54/0), GC-R(100k) +2.7% (41/0); search time with shift 0.73 / 0.80
+  (p=0.01 / 0.05). Never worse with the shift.
+  Round-5 additions (2026-11-23, queue5.sh, CPUs 0-3):
+  Copies on GC-R(20k) (python py_gc2d_reach = N20k/B200k/reach): dev 167 tasks/497 copies -10.4% steps (38/1), held 220
+  tasks/950 copies -9.1% (23/0); time and coverage n.s. Python 20k vs C++ gc2d_reach on those held tasks: +1.0% (3/6, ns).
+  Shift on GC-R(20k): dev -3.6% (48/0), time 0.85 (p=0.04); held -3.2% (29/0), +8 solved, time 0.77 (p=0.06).
+  Shift on GC-R(100k) held: -2.6% (23/0), +12 solved, time 0.77 (p=0.16).
+  100k layer alone vs GC2D held: -1.4% (15/9, ns), time 0.745 (p=0.08).
+
+Theory round (2026-11-23), monotone_anyplan_search.py (outputs: ~/data/claude-jobs/abf93c5f/orders/monotone_search2/):
+  Old Conjecture 1 is FALSE: hand counterexample (6 labels u,v,l,z1..z3; chains u l v / v l u; generator order l u v) and
+  random ones (8 in 14,000 cyclic tasks with arbitrary shortest chains; smallest 5 labels). All failures have inconsistent chains.
+  Proven: consistent chains + components <= 3 labels -> 1 step (contiguity lemma + exchange). Revised conjecture:
+  consistent chains, any size: 0 failures in 19,500. Existence of a working generator order: 0 failures in 20,500.
+  BFS-lex chains (the generator's): 0 failures in 5,228. Deordered evidence (D_pi cover edges): 0 in 2,500, but on the
+  real dev tasks level with GC-R(20k) offline (6289 vs 6290, 37/38) -> not adopted.
+  Two-way steps (pattern <;<^-1 via copies of all labels in reverse): <= min(H<, H<^-1), <= ceil(n/2) per plan, tight;
+  offline GC-R(20k) 519 dev tasks: single 6226, two-way 4652, doubled (<;<) 3245 -> doubled wins at equal size.
+
+FDR port (2026-12, downward-sat-private branch fdr-label-orders; data ~/data/claude-jobs/abf93c5f/fdr_bench):
+  Dev sample 691 tasks (<=6/domain dir, sigma, 30 s): tsort 387, relaxed 386, GC2D 385, GC-R(20k) 396, with chain
+  time budget 5 s 398; all ancestors + no state budget + T=5s 407 (5% fewer steps than GC-R(20k), 63/27).
+  Without a time budget, chains on tasks with many goals (openstacks/visitall/parking sat14) do not finish.
+  Full IPC satisficing suite (2195 tasks, 66 domains): relaxed 1198, dall_nob_t5 1126, GC-R(20k) T5 1119, tsort 1026;
+  steps on 947 common: tsort 5466, relaxed 3226, GC-R 2736, dall 2686. Relaxed wins miconic (+68), logistics00 (+32),
+  tetris (+10), satellite (+8): near delete-free, relaxed reaches horizon 1-2; goal chains win hiking, scanalyzer,
+  openstacks, pathways, mprime, depot. Dev sample (6/domain) underrepresented miconic/logistics.
+  [The "near delete-free" reading and the per-task choice are superseded, see FTS vs FDR below.]
+  VAL cannot parse plans > ~12k actions (visitall tsort); checked with validate_sas_plan.py: valid.
+
+FTS vs FDR: why goal chains gain less on FDR (2026-12-06; scripts and data in ~/data/claude-jobs/abf93c5f/fdr_bench:
+joint.py -> joint.jsonl, offline_pair.py -> offline_pair.jsonl, gen_chains.py -> chains/, plot_data*.py -> plots/):
+  1. Coverage lead of relaxed layers = task-set artefact. 748 FDR tasks have no -shr FTS; among them all miconic and
+     logistics (the transformation solves them without search). On the 1447 joint tasks GC-R leads in both:
+     FTS tsort/relaxed/GC-R 944/943/983, FDR 792/801/836. Relaxed's lead is in the other 748 (397 vs 283).
+  2. Same plan, same gain: FDR FF plan scored under both representations' orders (FTS via label maps, 917 tasks):
+     GC-R/relaxed summed steps 0.909 FTS vs 0.917 FDR. Real runs (722 tasks solved by both orders in both):
+     geomean 0.82 FTS (284/36) vs 0.86 FDR (273/85).
+  3. The residual is abstraction truncation: depth-1 fallbacks 0.19 (FTS) vs 0.25 (FDR) of goals (atomic variables
+     unshrunk -> depth-2 products exceed N/B). Spearman(FDR fallback share, delta log ratio) 0.38. Group with >=0.2 more
+     fallbacks on FDR (117): GC-R/relaxed 0.92 FTS vs 1.15 FDR, all ancestors + T5 1.03; other 605: 0.82/0.79/0.78.
+     Offline same split (0.95 vs 1.00 / 0.86 vs 0.86).
+  => methods rank the same in both representations; on FDR bound the abstraction by time, not depth/state count.
+  Paper: supplement sec:fdr, Figure fig:fdr-scatter (plots/fdr-scatter.tex, 9 panels).
+
+Repeated orders on FDR (2026-12-06; option `repeat=k` of every ordering in downward-sat-r2e, build eval5;
+data fdr_bench/rep/dev.jsonl, analysis rep/analyse_rep.py; 691 dev tasks, sigma, 30 s, CPUs 0-3):
+  GC-R(20k) T5: 400 solved; x2 (<;<): 383, x3: 374; relaxed x2: 381 (relaxed x1 386 in real_all). All plans valid.
+  x2 vs x1 on 375 common: steps 986 -> 611 (-38%), clauses/step x1.87, time ratio 1.41 (n=124), +8/-25 tasks.
+  x3: steps -50%, clauses/step x2.73, time 1.62, +7/-33.
+  => step reduction by copying all labels does not pay: solvability is limited by per-call cost, not the step count.
+  Selective (critical) copies remain the right granularity. Offline "doubled wins at equal size" does not transfer.
+  `concat(orderings=[...])` (component orders as copies; H* <= min over components) implemented, same size penalty.
+Suite failure modes (suite_real.jsonl, GC-R(20k) T5): 1026 of 1076 unsolved reached a horizon but timed out in a later
+  call; 882 unsolved by all four orders, GC-R stopped at horizon <= 4 on 569 of them (median last formula 1.06M clauses).
+
+Controls for the FDR truncation explanation (2026-12-06; fdr_bench/analysis/controls_analysis.py, 722 paired tasks):
+  GC-R/relaxed, high-fallback group (117): FTS 20k 0.913, FTS 100k 0.909 | FDR 20k 1.153, FDR 100k T5 0.966,
+  FDR all-anc T5 1.026, FDR d1 T5 1.082. Low group (605): 0.816/0.799 | 0.795/0.782/0.782/0.840.
+  => truncated depth-2 chains are worse than consistent depth-1 chains; untruncating fixes FDR, changes nothing on FTS.
+  Other checks (analysis/review_checks.py): domain-level no FDR-vs-FTS difference (16/15 of 41 domains); hi group in
+  14 domains (pegsol, parcprinter, rovers, satellite, tpp, ...); within-domain 8/2 (p=0.11).
+
+Miconic and Algorithm C (fdr_bench/probe, sched/; schedule engine, one_by_one lengths, 4 calls, 1 s turns, 30 s):
+  miconic s11-0: same formulas for both orders; relaxed SAT at H=2 in 4 ms; GC-R needs H=4, UNSAT H=2 6.7 s, H=3 72 s,
+  SAT H=4 0.02 s. Algorithm C: 2 s.
+  Coverage AlgC vs one-by-one: dev GC-R 401/400, relaxed 389/386 (solved tasks slower, x1.17/x1.29);
+  miconic GC-R 116/82, relaxed 150/150; logistics00 75/69, 104/101; tetris 3/4, 6/14 (formula generation of 4 open
+  calls of ~1M clauses each eats the budget).
+
+Improvement directions for solvability (2026-12-06, from the data above):
+  1. Per-call cost, not step count, limits solvability: 1026/1076 GC-R failures time out in a call; 882 suite tasks
+     unsolved by every order, mostly at horizon <= 4 with ~1M-clause formulas; repeating the order halves steps and
+     loses tasks. Orders should be judged by (formula size x hardness) along the horizons actually tried.
+  2. Hard UNSAT calls below H* (miconic): an order with larger H* pays proofs, not just steps. Remedy on the engine
+     side: Algorithm C with sub-second turns and interruptible/lazy formula generation (the FDR engine has 1 s
+     granularity and uninterruptible generation; on FTS increment 1 / 500 ms / 4 calls was best).
+  3. No truncated abstractions: shrink the ancestor product (bisimulation/label reduction w.r.t. the goal factor,
+     what the FTS transform does) instead of dropping ancestors by prefix; or bound by time (all ancestors + T).
+  4. Copies with a size budget: only copies whose clause cost per removed chain break is small (critical copies
+     are a special case; copying all labels does not pay).
+  5. Hypothesis to test: miconic's UNSAT hardness comes from passenger symmetry; orders that treat symmetric goals
+     symmetrically, or symmetry breaking in the encoding, would make the proofs below H* cheap.
+  Not pursued: per-domain/per-task choice of orders (user: understand the methods instead).
+
+concat(GC-R(20k) T5 ; relaxed) on FDR (2026-12-07, build eval6, fdr_bench/concat/): never more steps than min of
+  the two (0 of 355), steps 587 vs GC 898 vs relaxed 1090 on common dev tasks, but dev solved 386 (GC 400, relaxed
+  386); gap domains miconic 122 / logistics00 83 / tetris 7 (GC 82/69/4, relaxed 150/101/14). Same lesson as repeat.
+Domain-level checks (FTS, lab data): placement held-out coverage +15 = 7 domains more / 1 fewer (p=0.07, 8 tasks in
+  freecell); placement dev steps domains 14/6 (p=0.12); shift 15/0 dev, 10/0 held; copies 14/0 dev, 8/0 held.
+  FDR suite without the 392 dev tasks: relaxed 1003, GC-R 922 of 1803; GC-R 15% fewer steps.
+Paper status 2026-12-07: 15 pages + refs (user allows 15; clarity first), all proofs in main text, FDR section in main
+  text; reviewer round 8: 0, round 9: +1 (weak accept); round-9 points addressed afterwards, not re-reviewed.
+
+shr vs atomic FTS, same planner (2026-12-07/08; ~/data/claude-jobs/abf93c5f/ntr, dataset ~/data/label-plan-dataset/ipc-ntr):
+  1499 tasks, sigma_bs 60 s 1700 MB, orders computed per representation (atomic: GC-R(20k) fails on 22, baselines 12).
+  Solved atomic/shr: tsort 768/971, relaxed 820/970, GC-R(20k) 854/1009. Steps shr/atomic 0.94-0.96 (CIs incl. 1).
+  GC-R/relaxed 0.85 atomic vs 0.84 shr (793 tasks). Clauses/step x0.37-0.41, search time x0.12-0.13; labels x0.26,
+  states x0.79. FDR high-fallback group (116): GC-R/relaxed atomic 1.15 vs shr 0.91, fallback share 0.64 vs 0.20 (C++
+  GOALCHAINS stats, ntr/gc and ntr/shr_gc). => transformation = smaller formulas (label reduction), orders unaffected.
+  Analysis: ntr/analysis/compare.py. Miconic 600 s (fdr_bench/analysis/miconic600.jsonl): the 30-s unfinished call is
+  UNSAT on 43/68; 15 solved (14 above relaxed's horizon), 53 unsolved.
+  Pipeline corollary hypotheses (serial/serial.jsonl): goal chains serialisable on 201/1443 shr tasks, bound loose.
+
+Paper status 2026-12-08: reviewer rounds 10-14 (15 pages allowed, clarity first, no Madagascar request):
+  +1, +2, +2, +3, +3 (confirmation). New since round 10: Proposition transform (shrinking/label reduction/pruning),
+  Corollary pipeline, distance to best known order (161 random dev tasks, FF/LAMA reference: GC-R(20k) 1.07,
+  GC-R(100k) 1.03, relaxed 1.35, tsort 1.69), shr-vs-atomic section, atomic-FTS vs FDR horizon agreement (734/735,
+  769/770), FTS plan validation sample (600/600 valid, ntr/validate). Backups: ~/data/claude-jobs/abf93c5f/paper_r8/.
+
+Upper-case bug (fixed 2026-12-08): eval_orders.py passed the FTS dump path with the task's own case to load_fts; the
+option parser lower-cases it, so the 56 tasks with upper-case names (19 dev, 37 held-out: airport MUC, blocks, satellite
+HC) failed with exit code 33 in every FTS real-run batch (shr and atomic). Rerun with the same settings
+(~/data/claude-jobs/abf93c5f/rerun_case/; backups results.jsonl.bak_case). Coverage +12..+27 per order; GC-R vs
+relaxed: dev 14.0% (was 14.6), held 26.7% (24.8); literature orders 34-54% (31-48); shr vs atomic: tsort 794/1005,
+relaxed 859/1010, GC-R 893/1050; truncation group 129 tasks, paired 1.27 [1.04, 1.49]. All numbers in the paper were
+recomputed with rerun_case/paper_numbers.py (validated to reproduce the old numbers from the backups).
+
+Ablation of -shr (2026-12-08..11; ~/data/claude-jobs/abf93c5f/abl, dumps ~/data/label-plan-dataset/ipc-{lr,sh,mrg,d100,m100},
+analysis abl/analyse.py): same 1499 tasks, sigma_bs 60 s, orders recomputed per representation.
+  solved tsort/relaxed/GC-R: atomic 794/859/893, lr 890/887/927, sh 836/879/968, shr 1005/1010/1050,
+  mrg (shr + merge_local_guard 1000) 997/1002/1048, DFP-100 689/709/763, MIASM-100 695/698/737 (IJCAI -fwb-lr-d100/m100;
+  transformation > 600 s on 275/407 tasks, solved outright 75/135 counted solved).
+  GC-R steps vs atomic: lr 1.29, sh 0.88, shr 0.95, mrg 0.94 (DFP 1.09, MIASM 1.01 on finished tasks);
+  clauses/step: lr 0.56, sh 0.81, shr 0.41; time: 0.57, 0.42, 0.13; d100/m100 clauses x3.3/x1.7, time x14/x4.
+  GC/relaxed 0.79-0.87 everywhere. Labels: lr x0.36, sh x0.88, shr x0.27. Fallback share: atomic .35, lr .35, sh .32, shr .31.
+  => directions of the transformation proposition confirmed; components synergistic; aggressive merging bad for sigma_bs.
+
+## Review round 9 (2026-12-11/12): ablation confounds, reconstruction validation
+
+Data/scripts: `~/data/claude-jobs/abf93c5f/{abl/pr,abl/atomic100k,recon,review9}`; queue `abl/queue3.sh`.
+
+* **Pruning only** (`pr`: transform_merge_and_shrink without label reduction and shrinking, shr's pruning): coverage
+  tsort/relaxed/GC-R 798/857/892 (atomic 794/859/893); GC-R steps x0.99, clauses/step x0.97, time x0.99, labels x0.99.
+  Pruning does not confound the lr/sh rows.
+* **Interaction lr x sh** (853 tasks all four solve): steps lr 1.285, sh 0.891 (product 1.145), shr 0.963. Mechanism:
+  labels relevant in exactly one factor are in 38% of GC-R plan breaks on atomic, 23% on lr, ~0 after shrinking (weak
+  bisimulation makes them silent; reconstruction inserts 15-17% of the operators after shrinking, 28/33% for d100/m100).
+* lr has fewer steps than atomic on 19-51 tasks per order (impossible for the optimum by Prop. transform -> order effects).
+* Limited merging merges on 134/1492 tasks; there GC-R steps x0.955 (8/1), clauses/step x0.92-0.94, coverage 73 vs 72.
+* d100/m100 per factor 7.6/6.9x states and transitions of atomic factors (188-task common sample).
+* **Total-time coverage** (translation+transformation from dump logs, GC-R order time, search) within 120 s: atomic 893,
+  pr 892, lr 898, sh 961, shr 1041, mrg 1015, d100 649, m100 544.
+* **GC-R(100k) on the atomic FTS** for the truncated group (149 tasks): fallback 0.65 -> 0.46, GC/relaxed 1.13 -> 0.97
+  (128 tasks), 100k vs 20k fewer/more 38/7 (p=3e-6), 413 -> 348 steps.
+* **Reconstruction validation** (`recon/recon.py`): every GC-R(20k)-solved run of atomic/pr/lr/sh/shr/mrg plus 200 each
+  of d100/m100 (6178) repeated from PDDL with transform + order file + sigma_bs + plan reconstruction (frozen binary
+  downward-real-1121), plan checked with validate_sas_plan.py and VAL. 6155 reproduced the dumped transformed task
+  (label plan replays on the dump) -> all valid; 23 runs on 13 tasks (airport MUC p25-p27/p39/p40, organic p06, trucks
+  p18-p22, woodworking p15/p16) did not reproduce the labels with either binary; the 9 plans found there are valid. 0
+  invalid plans of 6169. Needs 5 GB for agricola p01 (translation + transformation + search in one process).
+* Headline intervals (domain bootstrap, ratio of sums): rnd200 vs input/disabling/tsort 41/42/36% [23-52], vs relaxed
+  19.9% [8.4, 31.0]; dev 34-37%, relaxed 14.0% [7.3, 23.4]; held 49-54%, relaxed 26.7% [17.8, 35.1]
+  (`review9/headline_ci.py`).
+
+### Review rounds 10-13 (2026-12-12): reached +3
+* Dev set frame: the 200 random dev tasks were drawn from the 717 non-gap tasks GC2D had solved in the earlier runs
+  (1,093 solved there incl. tidybot p03 only with sigma_bs); held-out = other 517 solved + 406 unsolved. Paper now leads
+  with all 1,499 tasks (pairwise ratio of summed steps): 40-43% vs literature, 19% [12,27] vs relaxed
+  (`review9/all1499.py`); Table S1 has an "all" column.
+* Distance to the FF/LAMA reference over all 951 tasks: GC-R(20k) 1.26, GC-R(100k) 1.22, relaxed 1.56, tsort 2.11
+  (gap 1.52, non-gap 1.06).
+* Atomic FTS: GC-R vs tsort 42.7% [25,60] fewer steps, vs relaxed 15.3% [7,26].
+* GC-R(20k) order time over 1,499: median 0.3 s, p90 3.9, max 190 s; counted against 60 s -> 1047 of 1050.
+* The 37 library tasks without a GC2D order: no order solves any (GC-R order on 18, baselines on 35; review9/nogc2d).
+* Intervention control (abl/atomic100k_ctrl, 150 random low-diff tasks): 100k/20k 0.96 [0.91,1.00] (8/3), fallback
+  0.31 -> 0.28; group 0.86 [0.76,0.99]; difference 0.90 [0.79,1.05] n.s.
+* Validation extras: 400 shr baseline runs (100 each input/disabling/tsort/relaxed) all valid from PDDL; 200/297 GC-RC
+  plans replay on the copy FTS and, via rho, on the shr FTS.
+* Paper backups: ~/data/claude-jobs/abf93c5f/paper_r8 .. paper_r13, paper_final_r13.
+
+## Relaxed h^add (2026-12-18)
+
+`label_order_relaxed(hadd=true)`: order by the h^add cost of a label's precondition (unit costs; per factor the cheapest
+reached source state, a state costs 1 + label cost with the factor's term replaced by the source; fixpoint), ties by id.
+Checked against a Python reimplementation (`hadd_orders.py --check`) on 12 tasks; default relaxed order unchanged.
+FDR port `relaxed(hadd=true)` identical formula; default unchanged on 8 tasks (eval4 vs eval7).
+
+FTS shr, 1,499 tasks, one batch with relaxed layers (60 s, sigma_bs, `~/data/claude-jobs/abf93c5f/hadd/fts`):
+relaxed 1012 vs hadd 1002 solved (21/11 only-one, p=0.11; losses pipesworld-notankage 6, freecell 4, data-network 3);
+on 991 both: 3285 vs 3242 steps (1.3% [-1.3, 4.9]; 92/74 tasks p=0.19; domains 13/9), airport -41, parcprinter +25,
+trucks +10; time ratio 1.09 (195). The hadd order failed on 6 tasks (120 s / 1.2 GB, pipesworld p45, tidybot), none
+solved by relaxed either. => no improvement on FTS.
+Pending: FDR suite relaxed_s vs relaxed_hadd_s (eval7), GC-R with leftover_hadd (FTS) / placement_hadd (FDR, eval8):
+`~/data/claude-jobs/abf93c5f/hadd/queue2.sh`.

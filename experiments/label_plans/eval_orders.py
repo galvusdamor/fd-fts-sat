@@ -17,7 +17,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 BLOCKS = "factor_groups=true,factor_groups_exact=true,group_compact=true,group_max=1000,"
 ENCODERS = {"sigma": "sigma_sat(label_order={o})",
-            "sigma_bs": "sigma_sat(commute_order=3," + BLOCKS + "label_order={o})"}
+            "sigma_bs": "sigma_sat(commute_order=3," + BLOCKS + "label_order={o})",
+            "sigma_shift": "sigma_sat(commute_order=3,label_order={o})",
+            "sigma_b": "sigma_sat(" + BLOCKS + "label_order={o})"}
 lock = threading.Lock()
 
 
@@ -35,7 +37,8 @@ def run(task, name, src, enc, a):
     of = order_file(a, name, src, task)
     if not os.path.exists(of):
         return dict(task=task, order=name, encoder=enc, horizon=None, missing=True)
-    fts = f"{a.out}/work/{task}.{name}.{enc}.fts"
+    # lower case: the planner's option parser lower-cases the whole --transform string
+    fts = f"{a.out}/work/{task}.{name}.{enc}.fts".lower()
     with gzip.open(f"{a.dataset}/{task}/fts.txt.gz", "rb") as s, open(fts, "wb") as d:
         d.write(s.read())
     lo = f"label_order_file(filename={of},leftover=label_order_linear())"
@@ -52,7 +55,11 @@ def run(task, name, src, enc, a):
     sat = re.findall(r"STEP \d+ length (\d+) SAT", log)
     unsat = re.findall(r"STEP \d+ length (\d+) UNSAT", log)
     st = re.findall(r"STEP \d+ length \d+ \w+ time (\S+)s", log)
-    return dict(task=task, order=name, encoder=enc, horizon=int(sat[-1]) if sat else None,
+    steps = [dict(length=int(m[0]), result=m[1], time=float(m[2]), clauses=int(m[3]), encode=float(m[4]),
+                  solve=float(m[5]), conflicts=int(m[6]))
+             for m in re.findall(r"STEP \d+ length (\d+) (\w+) time (\S+)s clauses (\d+) vars \d+.*? encode_time (\S+) "
+                                 r"solve_time (\S+) conflicts (\d+)", log)]
+    return dict(task=task, order=name, encoder=enc, horizon=int(sat[-1]) if sat else None, steps=steps,
                 max_unsat=max(map(int, unsat)) if unsat else 0, rc=r.returncode,
                 search_time=round(sum(float(x) for x in st), 3), wall=round(time.time() - t0, 1))
 

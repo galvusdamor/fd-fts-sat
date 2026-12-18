@@ -420,12 +420,19 @@ is the expected cost of packing more labels per step.
 |---|---|---|
 | `one_step_only` | `true` | one real transition per factor per step (plus self loops) vs. the full all-pairs reachability DP over the label order |
 | `combinebdds` | `false` | one BDD per factor over (state, next state, labels) vs. one BDD per (factor, s, ss) conditioned on the state vars |
+| `combine_ite` | `false` | with `combinebdds`: build the factor BDD as if-then-else chains over the state variables instead of one-hot minterms (see "BDD encoding variants" below) |
 | `bdd_size_limit` | `-1` | per-factor node budget; oversize `(s,ss)` BDDs fall back to the one-step BDD. Rejected with `one_step_only=true`, where it means nothing |
 | `impltseitsin` | `true` | implicational instead of bi-implicational Tseitin |
 | `omitforcedvariables` / `forcedvariablesthreshold` | `true` / `100` | skip Tseitin vars for nodes with in-degree ≤ threshold |
-| `cutbdds` | `false` | fixpoint "cutting" of BDDs across factors |
+| `cutbdds` / `cut_mode` | `false` / `AND` | "cutting": conjoin each factor's BDDs with the projection of other factors' label sets. Modes `AND`, `AND_LIMITED` (keep only if not larger, `cut_limit_factor`), `RESTRICT` (care set, only along the factor order), `GLOBAL_AND`, `GLOBAL_AND_LIMITED`, `GLOBAL_RESTRICT` (conjunction of all factors, projected), `AND_CAPPED` (growth up to `cut_limit_factor`, kept even if larger) |
+| `cut_min_overlap` | `0` | pairwise cutting only between factors sharing at least this fraction of the target's labels |
+| `cube_encoding_max` | `-1` | BDDs with at most this many paths to 0 are encoded as one clause per path (no Tseitin variables) |
+| `path_encoding` / `path_sharing` | `false` / `false` | path-based, domain-consistent translation (NNFPath) instead of Tseitin; with sharing, one path encoding per factor over all its (s, ss) BDDs |
+| `label_implications` | `NONE` | add unit/binary label clauses implied by the BDDs: `UNCONDITIONAL` (per factor, all pairs), `PER_SOURCE` (conditioned on the source state), `BOTH` |
+| `label_implications_max` / `_time_limit` / `_bicliques` | `-1` / `-1` / `false` | stop extraction at this many clauses / seconds (clauses found so far are kept); encode binary clauses by a greedy biclique cover |
 | `coverbdds` | `false` | **diagnostic only**: reports always-true/false `state -> ±label` implications and does not change the formula |
-| `label_order` | `label_order_linear()` | `LabelOrderFinder`; this *is* the BDD variable order |
+| `label_order` | `label_order_linear()` | `LabelOrderFinder`; the step semantics, and the BDD variable order unless `bdd_variable_order` is given |
+| `bdd_variable_order` / `bdd_reorder` | label order / `NONE` | BDD variable order independent of the label order; one-off or dynamic CUDD reordering |
 | `force_at_least_one_action` | `false` | as elsewhere |
 
 CUDD manager parameters (`cudd_init_nodes`, cache size, memory) are still
@@ -614,16 +621,216 @@ encoding, not just run it. Useful directions and where the hooks already are:
   here, because the one-step BDDs enumerate one disjunct per transition.
 * **Tseitin variants.** `impltseitsin` + `omitforcedvariables` +
   threshold: quantify clause/var savings and impact on kissat.
-* **`cutbdds` / `coverbdds`.** Still never systematically evaluated. Both now
-  run and `cutbdds` produces VAL-valid plans, but on the small instances tried
-  so far it barely moves formula size (parcprinter p01: 6180 -> 6300 clauses,
-  i.e. slightly *worse*). `coverbdds` is diagnostic-only and changes nothing.
+* **`cutbdds` / `coverbdds`.** `cutbdds` has since been evaluated in all its
+  modes, see "BDD encoding variants" below: it does not beat no cutting.
+  `coverbdds` is diagnostic-only and changes nothing.
 * **Comparison baseline.** `label_sat(encoding=CHAINS_PARALLEL,...)` with the
   "good configurations" from `experiments/2025-11-0x-good-configurations*.py`
   and the `rintanen` settings above.
 * `bdd_to_dot` exists on the factory (writes `.dot` of a BDD with named
   variables) — handy for eyeballing small factors. Nothing calls it; add a call
   in `initialize()` while debugging.
+
+## BDD encoding variants (2026-09/10)
+
+Everything here is `sat(encoder=bdd_sat(one_step_only=false, ...), length_strategy=one_by_one())`
+with the `-shr` transform and the goal-chains v2 label order. "No cutting" is the
+baseline: split BDDs (one per factor and state pair), implicational Tseitin,
+`omitforcedvariables`, threshold 1. Raw data and scripts live outside the repo, in
+`/home/gregor/data/claude-jobs/abf93c5f/` (`enc/`, `enc2/`, `enc3/`, `auto/`,
+`scripts/horizon_eval.py` with the configurations).
+
+### What `combine_ite` does
+
+With `combinebdds=true` each factor gets one BDD over the current-state variables
+x_0..x_{n-1} (one-hot), the next-state variables y_0..y_{n-1} (one-hot) and the
+labels. It must equal B(s, s') -- the split mode's label BDD of that state pair --
+whenever exactly x_s and y_s' are true.
+
+* **Old construction** (`combine_ite=false`): a disjunction of spelled-out minterms,
+  F = OR over (s, s') of `x_s & AND_{t != s} -x_t & y_s' & AND_{t' != s'} -y_t' & B(s, s')`.
+  Each of the |S|^2 terms needs about 2|S| conjunctions for its negated state
+  literals: |S|^3 BDD operations. It also fixes F = false on impossible assignments
+  (several states at once), which makes the BDD larger.
+* **`combine_ite=true`**: an if-then-else chain, "the first true state variable decides":
+  `F = if x_0 then G_0 else if x_1 then G_1 else ... else false`, with
+  `G_s = if y_0 then B(s,0) else if y_1 then B(s,1) else ... else false`.
+  On a one-hot assignment with x_s and y_s' true, this is exactly B(s, s'). It
+  differs only where several or no state variables are true, which the formula's
+  exactly-one constraints on every factor's state variables at every step already
+  exclude -- so it is sound. Since the state variables lie above the labels in the
+  BDD order, each `if v then A else B` merely creates one node: |S|^2 constant-time
+  steps instead of |S|^3 conjunctions, and no chains of negated state literals.
+  nomystery-sat11 p07: old construction did not finish in 300 s, ITE takes 0.2 s.
+
+### What the path encoding does
+
+`path_encoding=true` is NNFPath from Abio, Gange, Mayer-Eichberger, Stuckey, "On CNF
+encodings of decision diagrams" (CPAIOR 2016). Tseitin node variables mean "the
+sub-BDD below this node is true"; that is only *consistent*: unit propagation finds
+a violated BDD once everything is assigned, but does not derive forced label values
+(the BDD knows l1 -> -l2, the solver does not until it hits the conflict). Path
+variables mean "this node / edge is on the path from the root to 1" and come with
+clauses: a node on the path takes an outgoing edge; an edge on the path implies its
+literal and its child; node & literal -> edge; a non-root node on the path needs an
+incoming edge; and **P3**: `x = v -> some edge carrying x = v at x's level, or an edge
+jumping over x's level, is on the path`. P3 makes unit propagation *domain
+consistent*: once no path through x = v is left, x != v is propagated. Points that go
+beyond the paper:
+
+* The paper only treats quasi-reduced diagrams (no edges skipping levels; a footnote
+  says the rules extend "with some modifications"). Our BDDs are reduced; P3 over
+  skipping edges is our extension. Every plan of every run was valid and every
+  horizon equal to Tseitin's, but there is no written proof.
+* Path variables cannot be shared between diagrams (the paper's main caveat, harmless
+  for its benchmarks). For us it is not: CUDD shares nodes heavily across a factor's
+  (s, s') BDDs (nomystery p07: 4.9M summed nodes, 16k distinct), so one path
+  encoding per BDD is 20-150x Tseitin's size. `path_sharing=true` encodes all of a
+  factor's (s, s') BDDs as one diagram with several roots; the active pair's root is
+  selected by an auxiliary variable for `prev_s & next_s'` (sound because exactly
+  one pair is active).
+* Size: about three variables per node (node + two edges) instead of one, and 5-6x
+  the clauses per step of our Tseitin. The paper's Tseitin also has edge variables,
+  so relative to ours the path encoding costs more than its size table suggests.
+
+### Results: 140 IPC instances, 300 s / 2500 MB, 4 jobs (2026-10-01/02)
+
+The 59-instance set plus 81 medium instances (`enc/`). Solved and PAR-2 (mean, 600 s
+per unsolved run):
+
+| variant | solved | PAR-2 |
+|---|---:|---:|
+| **no cutting** | **128** | **50.2** |
+| cutting `AND` | 81 | 251.9 |
+| cutting `AND_LIMITED` | 125 | 63.7 |
+| cutting `RESTRICT` (sound version) | 125 | 64.8 |
+| `cube_encoding_max=100` | 127 | 60.7 |
+| `cube_encoding_max=1000` | 110 | 136.1 |
+| cube encoding for all BDDs | 37 | 439.1 |
+| cutting `GLOBAL_AND` | 76 | 301.2 |
+| cutting `GLOBAL_AND_LIMITED` | 90 | 245.8 |
+| cutting `GLOBAL_RESTRICT` | 93 | 228.2 |
+
+The first `RESTRICT` was unsound (two factors restricted each other and accepted label
+sets neither allows); restriction now only flows along the factor order. Global modes
+are slow because the conjunction of all factors is expensive to build.
+
+### Results: 100 IPC instances where no cutting takes 1-120 s (2026-10-03)
+
+`enc2/`, `enc3/`; 300 s, 4 jobs; every plan VAL-valid, every horizon equal.
+
+| variant | solved | PAR-2 | fastest | clauses / no cutting |
+|---|---:|---:|---:|---:|
+| **no cutting** | **100** | **28.6** | 9 | 1.0 |
+| implications, unconditional | 98 | 42.5 | 13 | 1.24 |
+| implications, per source | 86 | 111.6 | 13 | 5.96 |
+| implications, bicliques | 97 | 50.4 | 16 | 1.09 |
+| cutting `AND_CAPPED`, overlap >= 0.5 | 96 | 60.8 | 10 | 1.03 |
+| combined, old construction | 97 | 56.5 | 13 | 1.17 |
+| combined, `combine_ite` | 100 | 34.2 | 7 | 1.04 |
+| path, combined old | 93 | 76.1 | 5 | 9.0 |
+| path, combined `combine_ite` | 97 | 51.4 | 21 | 6.0 |
+| path, split, `path_sharing` | 97 | 52.2 | 16 | 5.2 |
+| bi-implicational Tseitin | 89 | 118.4 | 4 | 1.92 |
+
+Bicliques shrink the implication clauses 5-10x but are slower than plain binary
+clauses (kissat handles binaries specially).
+
+### Results: Autoscale 21.11 agile, 1260 tasks (campaign running, 2026-10-05..)
+
+`auto/`; 300 s / 2500 MB; 42 domains x 30 tasks from
+`github.com/AI-Planning/autoscale-benchmarks` (local: `~/data/autoscale-benchmarks`).
+State of 2026-10-06, 711 tasks done, 44 solved by the transformation excluded:
+
+| variant | solved (of 667) | PAR-2 | geomean time / no cutting (>= 5 s) | >= 2x faster / slower |
+|---|---:|---:|---:|---:|
+| **no cutting** | **220** | **413.6** | 1.00 | - |
+| implications, unconditional (uncapped) | 216 | 414.6 | 0.93 | 3 / 9 |
+| combined, `combine_ite` | 210 | 420.2 | 1.23 | 1 / 15 |
+| path, combined `combine_ite` | 206 | 422.6 | 1.27 | 14 / 28 |
+| path, split, `path_sharing` | 206 | 422.9 | 1.29 | 10 / 28 |
+
+The per-task best of all five solves 225. Coverage differs on only 29 tasks.
+
+**Conflict counts** (`STEP ... conflicts N decisions N propagations N`, kissat's
+internal counters, checked against kissat's own statistics). Conflict rerun on the
+solved tasks, state at 176 of 228; tasks both solve where no cutting needs >= 5 s of
+solve time; geomeans relative to no cutting:
+
+| variant | n | conflicts | decisions | propagations | solve time | propagations / s | clauses / step |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| implications, unconditional | 37 | 0.47 | 0.43 | 0.65 | 0.60 | 1.08 | 1.62 |
+| combined, `combine_ite` | 31 | 1.15 | 0.98 | 1.21 | 1.28 | 0.95 | 1.03 |
+| path, combined `combine_ite` | 27 | **0.03** | **0.03** | 0.81 | **0.52** | 1.57 | 5.70 |
+| path, split, `path_sharing` | 28 | 0.05 | 0.06 | 1.18 | 0.79 | 1.49 | 5.27 |
+
+* The path encodings remove 90-97% of the conflicts and decisions: domain consistency
+  works. When they solve a task they are faster, but these rows exclude the tasks
+  where they fail. They lose coverage in two ways: many SAT calls at long horizons
+  (nomystery, horizon 14-15: the large formula is rebuilt for every length; only 3-5
+  lengths get done) and a first call that is already too large (airport,
+  data-network, storage).
+* Implications halve conflicts and decisions and cut solve time to 0.6x; their
+  coverage losses all come from the extraction (below).
+* `combine_ite` is a worse encoding than split on every measure.
+
+**Implication extraction cost** (uncapped, 411 runs where it finished): median 0.3 s /
+12k clauses, p75 9 s / 330k, p90 44 s / up to 9M, max 283 s; many label-rich tasks
+(tidybot, parking, grid, organic-synthesis) time out or run out of memory in it.
+`label_implications_max` / `_time_limit` bound it; a capped rerun (300000 clauses,
+10 s) on all 1260 tasks is queued.
+
+**Timing noise.** The same no-cutting formulas, run twice with 4 jobs: ratio median
+0.99, 5-95% 0.81-1.14, extremes 0.59-1.57; 26 of 100 differ by > 10 %. Differences
+below ~1.6x in a single run, and solved/unsolved flips near the limit, are not
+evidence. Compare conflicts where possible.
+
+### Validation on Autoscale
+
+VAL cannot parse six Autoscale domains: data-network (`?before`/`?after` are keywords
+to its parser; a renamed copy works), floortile (problem named `name`), openstacks,
+organic-synthesis-split, parcprinter, pathways (typed objects without `:types` in the
+domain). Their plans are checked against the translated task with
+`experiments/validate_sas_plan.py` (`VALID_SAS`).
+
+### Open issues
+
+* Timing noise (above); comparisons restricted to tasks both solve flatter variants
+  that fail elsewhere.
+* Implication extraction cost; whether the capped version keeps the gain is open.
+* Path encoding size, paid again in every SAT call; no breakdown yet of how much
+  comes from edge variables and from P3 over skipping edges.
+* P3 over skipping edges is unproven (empirically fine).
+* Combined mode needs more conflicts than split; the reason is unknown.
+* Timed-out SAT calls report no conflict counts.
+
+### Open ideas
+
+* A smaller domain-consistent encoding: drop edge variables except on skipping
+  edges (in the P3 clause for `x = v`, an edge at x's level can be replaced by its
+  node variable); compare P3 over skips against quasi-reducing the diagram.
+* Capped implications as the default, if the rerun confirms them.
+* Restrict / Constrain the factor BDDs by the implication care set before Tseitin.
+* A native BDD propagator (e.g. CaDiCaL's IPASIR-UP external propagator) instead of
+  a CNF encoding: domain consistency without the formula size, which is also what
+  Abio et al. suggest. kissat has no such interface.
+* **Cutting with state information** (2026-10-14). Cutting with the union of a factor's
+  BDDs approximates the full transition system; cutting the BDD of (s, s') with what
+  another factor permits *in states compatible with s and s'* is stronger. Exact pairwise
+  (t, t') x (s, s') cutting is O(n^4) in the states; feasible only for tiny factors or
+  many empty BDDs. Cheaper: use cross-factor state mutexes to drop incompatible states.
+  Mutex sources:
+  - translator mutex groups / `preprocess_h2` -- unclear whether they survive the FTS
+    transformation (shrinking maps several values to one abstract state; a mutex then
+    only holds if it holds for all concrete pairs);
+  - an h^2-style pairwise reachability fixpoint directly on the transformed FTS (sound
+    regardless of the transformation) -- prototyped as `state_mutexes` / `mutex_cutting`;
+  - operator counting: for states s of F and t of F', an (I)LP over label counts with
+    the flow constraints of both factors (counts only, no order); infeasible -> mutex.
+    Needs an LP solver linked into the build.
+* At the very end: a length schedule that does not probe every length
+  (`by_iteration`, or the tuned rintanen setting), which would help the path
+  encodings most. Parked: per-factor or per-instance encoding selection.
 
 ## How good could a label order be? (plan-optimal orders)
 
@@ -815,6 +1022,27 @@ Cluster scripts: `experiments/2026-09-24-{ipc,fts}-bdd-A1-orders.py` (linear,
 relaxed, v1, v2, the two reference configs; `lo_*` attributes parsed from
 the GOALCHAINS line). They pin revision `2f1c9b269`, which is **not pushed**.
 
+## Label-order paper and FDR port (2026-11/12)
+
+* Paper: `docs/labelordering/labelordering.tex`, IJCAI-27 template (`ijcai27.sty`, `named.bst`; 7 content pages +
+  2 for references/statements, anonymous, line numbers, "Use of AI" section), and the self-contained supplement
+  `labelordering-supplement.tex` (Part A all proofs, Part B full evaluation, Part C further material); shared macros in
+  `macros.tex`, the paper cites supplement labels with the `S-` prefix (xr). Build the supplement first, then the paper,
+  each with `latexmk -pdf`. Pre-IJCAI (AAAI-style, 15-page) version: `~/data/claude-jobs/abf93c5f/paper_pre_ijcai/`. Methods GC-R(20k) / GC-R(100k) / GC-RC,
+  interference shift, label copies; their experiment notes and every number behind the tables are in
+  `experiments/label_plans/ORDERING_NOTES.md` (scripts in the same directory, run data under
+  `~/data/claude-jobs/abf93c5f/orders/`).
+* FDR port: `~/data/claude/downward-sat-r2e`, branch `fdr-label-orders` (pushed to the *private* repo
+  `galvusdamor/downward-sat-private`, never to the public one); options documented in that repo's CLAUDE.md.
+  Benchmark pipeline and data: `~/data/claude-jobs/abf93c5f/fdr_bench/README.md`.
+* `label_order_relaxed(hadd=true)` (FTS, label-orders branch) / `relaxed(hadd=true)` (FDR): order by h^add of the
+  precondition instead of the relaxed layer; `label_order_goal_chains(leftover_hadd=true)` / `goal_chains(placement_hadd=true)`:
+  layer insertion keyed by h^add. On the 1,499 shr tasks relaxed h^add is no improvement (ORDERING_NOTES).
+* FTS vs FDR: relaxed layers solve more of the full FDR suite only because the `-shr` transform solves
+  miconic/logistics outright, so those are missing from the FTS experiments; on a fixed plan goal chains gain
+  the same over relaxed layers in both representations (0.909 vs 0.917), and the remaining FDR gap comes from
+  depth-1 fallbacks on unshrunk variables (fix: all ancestors + time budget). Supplement sec:fdr.
+
 ## Tuning Algorithm C (rintanen), phase 0 (2026-09-24)
 
 Plan: measure per-length runtime profiles with algorithm A once, then tune
@@ -939,6 +1167,11 @@ compare between encodings or label orders.
 * `experiments/` scripts reference cluster paths and `DOWNWARD_BENCHMARKS`;
   they are not runnable locally without Lab and the benchmark checkout.
 * Generated files ignored by git: `output.sas`, `sas_plan*`, `builds/`.
+* **The option parser lower-cases the whole `--transform`/`--search` string, file paths included**
+  (`load_fts(filename=...)`, `dump_fts(filename=...)`, `label_order_file(filename=...)`). Every path passed this
+  way must already be lower case, and absolute (the planner may run in another working directory). Tasks with
+  upper-case names (airport `...MUC...`, blocks `probBLOCKS-...`, satellite `...HC...`) otherwise fail with an
+  input error (exit code 33) before search; `experiments/label_plans/eval_orders.py` had this bug until 2026-12-08.
 * Never commit a `SAT_DIR` that points at a personal home directory as the
   "fix" — make it overridable (`build.py` passes extra `-D` flags through).
 
