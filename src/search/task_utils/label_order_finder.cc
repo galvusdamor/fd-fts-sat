@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -30,7 +31,8 @@ namespace  label_order_finder {
     LabelOrderFinderCausal::LabelOrderFinderCausal(const options::Options &) {
     }
 
-    LabelOrderFinderRelaxed::LabelOrderFinderRelaxed(const options::Options &) {
+    LabelOrderFinderRelaxed::LabelOrderFinderRelaxed(const options::Options &opts)
+        : hadd(opts.get<bool>("hadd")) {
     }
     std::vector<int> LabelOrderFinderLinear::find_order(const task_representation::FTSTask &fts_task) {
         vector<int> order;
@@ -104,8 +106,70 @@ namespace  label_order_finder {
         return layer_of;
     }
 
+    std::vector<long long> relaxed_hadd_costs(const task_representation::FTSTask &fts_task) {
+        // h^add of the precondition of every label (unit costs): the sum over the factors of the cheapest
+        // reached source state of the label there; a state costs 1 + the label cost with the factor's own
+        // term replaced by the source of the transition that reaches it. Fixpoint of decreasing costs.
+        const long long INF = std::numeric_limits<long long>::max() / 4;
+        const int num_labels = fts_task.get_num_labels();
+        const int num_factors = fts_task.get_size();
+        std::vector<std::vector<long long>> cost(num_factors);
+        for (int f = 0; f < num_factors; f++) {
+            const task_representation::TransitionSystem &factor = fts_task.get_ts(f);
+            cost[f].assign(factor.get_size(), INF);
+            cost[f][factor.get_init_state()] = 0;
+        }
+        std::vector<long long> label_cost(num_labels, INF);
+        std::vector<std::vector<long long>> part(num_labels, std::vector<long long>(num_factors, 0));
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (int l = 0; l < num_labels; l++) {
+                long long sum = 0;
+                for (int f = 0; f < num_factors; f++) {
+                    long long best = INF;
+                    for (const task_representation::Transition &t :
+                            fts_task.get_ts(f).get_transitions_with_label(l))
+                        best = std::min(best, cost[f][t.src]);
+                    part[l][f] = best;
+                    sum = (best >= INF || sum >= INF) ? INF : sum + best;
+                }
+                label_cost[l] = sum;
+            }
+            for (int l = 0; l < num_labels; l++) {
+                if (label_cost[l] >= INF) continue;
+                for (int f = 0; f < num_factors; f++) {
+                    const long long rest = label_cost[l] - part[l][f];
+                    for (const task_representation::Transition &t :
+                            fts_task.get_ts(f).get_transitions_with_label(l)) {
+                        if (cost[f][t.src] >= INF) continue;
+                        const long long c = 1 + cost[f][t.src] + rest;
+                        if (c < cost[f][t.target]) { cost[f][t.target] = c; changed = true; }
+                    }
+                }
+            }
+        }
+        return label_cost;
+    }
+
     std::vector<int> LabelOrderFinderRelaxed::find_order(const task_representation::FTSTask &fts_task) {
         const int num_labels = fts_task.get_num_labels();
+        if (hadd) {
+            const std::vector<long long> c = relaxed_hadd_costs(fts_task);
+            const long long INF = std::numeric_limits<long long>::max() / 4;
+            std::vector<int> order(num_labels);
+            for (int l = 0; l < num_labels; l++) order[l] = l;
+            // by h^add, ties by index; never applicable labels last
+            std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return c[a] < c[b]; });
+            int unreachable = 0;
+            long long maxc = 0;
+            for (int l = 0; l < num_labels; l++) {
+                if (c[l] >= INF) unreachable++; else maxc = std::max(maxc, c[l]);
+            }
+            std::cout << "Relaxed-reachability label order (hadd): " << num_labels << " labels, max cost "
+                      << maxc << ", " << unreachable << " never applicable under the delete relaxation." << std::endl;
+            return order;
+        }
         int layers = 0;
         const std::vector<int> layer_of = relaxed_layers(fts_task, &layers);
         std::vector<int> order;
@@ -392,6 +456,9 @@ namespace  label_order_finder {
     }
 
     static shared_ptr<LabelOrderFinder>_parse_relaxed(OptionParser &parser) {
+        parser.add_option<bool>("hadd",
+            "order by the h^add cost of the label's precondition (unit costs) instead of the relaxed layer (h^max)",
+            "false");
         options::Options opts = parser.parse();
         if (parser.dry_run())
             return nullptr;

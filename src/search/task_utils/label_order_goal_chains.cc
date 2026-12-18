@@ -8,6 +8,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <limits>
 #include <unordered_set>
 #include <memory>
 #include <numeric>
@@ -69,6 +70,9 @@ namespace label_order_finder {
             }
             return res;
         }
+
+        // merge labels acting identically on a product (set from the option of the same name)
+        bool dedup_product_labels = true;
 
         enum class BFSResult { FOUND, NO_PLAN, TOO_BIG };
 
@@ -149,6 +153,33 @@ namespace label_order_finder {
                     succ[li][i].assign(ts.get_size(), {});
                     for (const auto &t : ts.get_transitions_with_label(labels[li]))
                         succ[li][i][t.src].push_back(t.target);
+                }
+            }
+            /*
+              Labels that act identically on the product generate the same
+              successors; in label order the smallest of them is always tried
+              first, so the others can never be a state's first generator and
+              are dropped. Same plans, far fewer successor computations.
+            */
+            if (dedup_product_labels) {
+                map<vector<int>, int> seen;
+                vector<int> keep;
+                for (int li = 0; li < L; li++) {
+                    vector<int> sig;
+                    for (int i = 0; i < k; i++) {
+                        if (unconstrained[li][i]) { sig.push_back(-1); continue; }
+                        sig.push_back(-2);
+                        for (size_t st = 0; st < succ[li][i].size(); st++) {
+                            for (int t : succ[li][i][st]) sig.push_back(t);
+                            sig.push_back(-3);
+                        }
+                    }
+                    if (seen.emplace(move(sig), li).second) keep.push_back(li);
+                }
+                if ((int)keep.size() < L) {
+                    vector<int> nl; vector<vector<vector<vector<int>>>> ns; vector<vector<char>> nu;
+                    for (int li : keep) { nl.push_back(labels[li]); ns.push_back(move(succ[li])); nu.push_back(unconstrained[li]); }
+                    labels = move(nl); succ = move(ns); unconstrained = move(nu);
                 }
             }
 
@@ -235,6 +266,109 @@ namespace label_order_finder {
           The first plan returned is a shortest one, but not necessarily the
           one product_bfs finds.
         */
+        /*
+          Plan with the fewest steps under an order (rank[l] = position of l):
+          one sweep visits the labels in increasing rank and applies each to
+          every state reached so far, including states reached earlier in the
+          same sweep, so k sweeps reach exactly the states reachable in k steps
+          (Proposition 2 of the label-order paper, in sweep form). Returns the
+          number of steps, or -1 if more than max_states states are reached
+          or the goal is unreachable.
+        */
+        int product_sweep(const FTSTask &task, const vector<int> &factors,
+                          const vector<vector<int>> &moving, int max_states,
+                          const vector<vector<char>> &goal_ok, const vector<int> &rank,
+                          vector<int> &plan) {
+            const int k = factors.size();
+            vector<uint64_t> radix(k);
+            uint64_t mult = 1;
+            for (int i = 0; i < k; i++) {
+                radix[i] = mult;
+                const uint64_t sz = task.get_ts(factors[i]).get_size();
+                if (mult > (uint64_t(1) << 62) / sz) return -1;
+                mult *= sz;
+            }
+            vector<int> labels;
+            for (int f : factors) labels.insert(labels.end(), moving[f].begin(), moving[f].end());
+            sort(labels.begin(), labels.end());
+            labels.erase(unique(labels.begin(), labels.end()), labels.end());
+            stable_sort(labels.begin(), labels.end(), [&](int a, int b) { return rank[a] < rank[b]; });
+            const int L = labels.size();
+            vector<vector<vector<vector<int>>>> succ(L, vector<vector<vector<int>>>(k));
+            vector<vector<char>> unconstrained(L, vector<char>(k, 0));
+            for (int li = 0; li < L; li++)
+                for (int i = 0; i < k; i++) {
+                    const TransitionSystem &ts = task.get_ts(factors[i]);
+                    if (ts.isIrrelevantLabel(labels[li])) { unconstrained[li][i] = 1; continue; }
+                    succ[li][i].assign(ts.get_size(), {});
+                    for (const auto &t : ts.get_transitions_with_label(labels[li]))
+                        succ[li][i][t.src].push_back(t.target);
+                }
+            auto is_goal = [&](const vector<int> &st) {
+                for (int i = 0; i < k; i++)
+                    if (!goal_ok[i].empty() && !goal_ok[i][st[i]]) return false;
+                return true;
+            };
+            auto encode = [&](const vector<int> &st) {
+                uint64_t c = 0;
+                for (int i = 0; i < k; i++) c += radix[i] * st[i];
+                return c;
+            };
+            auto decode = [&](uint64_t c, vector<int> &st) {
+                for (int i = k - 1; i >= 0; i--) { st[i] = c / radix[i]; c %= radix[i]; }
+            };
+            vector<int> init(k);
+            for (int i = 0; i < k; i++) init[i] = task.get_ts(factors[i]).get_init_state();
+            plan.clear();
+            if (is_goal(init)) return 0;
+            unordered_map<uint64_t, pair<uint64_t, int>> parent;
+            vector<uint64_t> reached;
+            const uint64_t c0 = encode(init);
+            parent.emplace(c0, make_pair(c0, -1));
+            reached.push_back(c0);
+            vector<int> st(k), nxt(k);
+            for (int steps = 1;; steps++) {
+                bool grew = false;
+                for (int li = 0; li < L; li++) {
+                    const size_t n = reached.size();   // includes states added earlier in this sweep
+                    for (size_t r = 0; r < n; r++) {
+                        const uint64_t c = reached[r];
+                        decode(c, st);
+                        bool applicable = true;
+                        for (int i = 0; i < k && applicable; i++)
+                            if (!unconstrained[li][i] && succ[li][i][st[i]].empty()) applicable = false;
+                        if (!applicable) continue;
+                        vector<int> idx(k, 0);
+                        while (true) {
+                            for (int i = 0; i < k; i++)
+                                nxt[i] = unconstrained[li][i] ? st[i] : succ[li][i][st[i]][idx[i]];
+                            const uint64_t cn = encode(nxt);
+                            if (!parent.count(cn)) {
+                                parent.emplace(cn, make_pair(c, labels[li]));
+                                grew = true;
+                                if (is_goal(nxt)) {
+                                    for (uint64_t x = cn; x != c0; x = parent[x].first)
+                                        plan.push_back(parent[x].second);
+                                    reverse(plan.begin(), plan.end());
+                                    return steps;
+                                }
+                                if ((int)parent.size() > max_states) return -1;
+                                reached.push_back(cn);
+                            }
+                            int i = 0;
+                            for (; i < k; i++) {
+                                if (unconstrained[li][i]) continue;
+                                if (++idx[i] < (int)succ[li][i][st[i]].size()) break;
+                                idx[i] = 0;
+                            }
+                            if (i == k) break;
+                        }
+                    }
+                }
+                if (!grew) return -1;
+            }
+        }
+
         BFSResult product_plans(const FTSTask &task, const vector<int> &factors,
                                 const vector<vector<int>> &moving, int max_states,
                                 const vector<vector<char>> &goal_ok, int max_plans, int slack,
@@ -614,6 +748,7 @@ namespace label_order_finder {
     LabelOrderFinderGoalChains::LabelOrderFinderGoalChains(const options::Options &opts)
         : max_states(opts.get<int>("max_states")),
           exact_max_size(opts.get<int>("exact_max_size")),
+          step_optimal_rounds(opts.get<int>("step_optimal_rounds")),
           exact_conflicts(opts.get<int>("exact_conflicts")),
           exact_time_limit(opts.get<double>("exact_time_limit")),
           exact_max_calls(opts.get<int>("exact_max_calls")),
@@ -626,6 +761,7 @@ namespace label_order_finder {
           selection_rounds(opts.get<int>("selection_rounds")),
           leftover_support(opts.get<bool>("leftover_support")),
           leftover_layer(opts.get<bool>("leftover_layer")),
+          leftover_hadd(opts.get<bool>("leftover_hadd")),
           goal_pairs(opts.get<int>("goal_pairs")),
           state_budget(opts.get<int>("state_budget")),
           all_plans(opts.get<bool>("all_plans")),
@@ -663,6 +799,7 @@ namespace label_order_finder {
             cerr << "label_order_goal_chains: pair_source needs a merge_strategy (explicit products)" << endl;
             utils::exit_with(utils::ExitCode::INPUT_ERROR);
         }
+        dedup_product_labels = opts.get<bool>("dedup_product_labels");
         if (leftover_support && leftover_layer) {
             cerr << "label_order_goal_chains: leftover_support and leftover_layer exclude each other" << endl;
             utils::exit_with(utils::ExitCode::INPUT_ERROR);
@@ -1810,7 +1947,7 @@ namespace label_order_finder {
         };
 
         // ---- chains: goal chains, each preceded by its subgoal chains ----
-        struct Chain { vector<vector<int>> alternatives; int selected = 0; int goal_a = -1, goal_b = -1; };
+        struct Chain { vector<vector<int>> alternatives; int selected = 0; int goal_a = -1, goal_b = -1; vector<int> factors; };
         vector<Chain> chains;
         int current_goal = -1;
         int goal_factors = 0, subgoal_chains = 0;
@@ -1834,7 +1971,7 @@ namespace label_order_finder {
                     vector<vector<int>> sp; vector<int> su;
                     if (!solve({f}, ok, false, sp, su, ancestor_depth, true) || sp[0].empty()) continue;
                     add_subgoals(sp[0], su, depth + 1);
-                    chains.push_back({sp, 0, current_goal, -1});
+                    chains.push_back({sp, 0, current_goal, -1, {}});
                     subgoal_chains++;
                 }
         };
@@ -1948,7 +2085,7 @@ namespace label_order_finder {
             }
             current_goal = g;
             add_subgoals(plans[0], used, 0);
-            chains.push_back({plans, 0, g, -1});
+            chains.push_back({plans, 0, g, -1, used});
         }
         /*
           Pair chains: a joint abstract plan for two goal factors shows how
@@ -1980,7 +2117,7 @@ namespace label_order_finder {
                     vector<vector<int>> plans; vector<int> used;
                     if (!solve({goals[min<int>(i, j)], goals[max<int>(i, j)]}, {}, true, plans, used, ancestor_depth, true) || plans[0].empty())
                         continue;
-                    chains.push_back({plans, 0, goals[i], goals[j]});
+                    chains.push_back({plans, 0, goals[i], goals[j], used});
                     pair_chains++;
                 }
             }
@@ -2132,7 +2269,7 @@ namespace label_order_finder {
         // global chains first: the tie-break between independent components prefers them
         if (!global_chains.empty()) {
             vector<Chain> with_global;
-            for (const auto &gc : global_chains) with_global.push_back({{gc}, 0});
+            for (const auto &gc : global_chains) with_global.push_back({{gc}, 0, -1, -1, {}});
             for (auto &c : chains) with_global.push_back(move(c));
             chains = move(with_global);
         }
@@ -2153,7 +2290,16 @@ namespace label_order_finder {
             return sel;
         };
         vector<int> leftover_order = leftover->find_order(task);
-        const vector<int> relaxed = leftover_layer ? relaxed_layers(task) : vector<int>();
+        // the key of layer insertion: the relaxed layer, or with leftover_hadd the h^add cost of the label
+        vector<long long> relaxed;
+        if (leftover_layer) {
+            if (leftover_hadd) {
+                relaxed = relaxed_hadd_costs(task);
+                for (long long &x : relaxed) if (x >= numeric_limits<long long>::max() / 4) x = -1;
+            } else {
+                for (int x : relaxed_layers(task)) relaxed.push_back(x);
+            }
+        }
         auto complete = [&](vector<int> order) {
             vector<char> placed(num_labels, 0);
             for (int l : order) placed[l] = 1;
@@ -2193,9 +2339,9 @@ namespace label_order_finder {
                   later relaxed layer; the chain labels keep their order. Never
                   applicable labels go last.
                 */
-                const int INF = INT_MAX;
+                const long long INF = numeric_limits<long long>::max();
                 auto lay = [&](int l) { return relaxed[l] < 0 ? INF : relaxed[l]; };
-                map<int, vector<int>> pending;   // layer -> leftover labels in leftover order
+                map<long long, vector<int>> pending;   // layer -> leftover labels in leftover order
                 for (int l : leftover_order) if (!placed[l]) pending[lay(l)].push_back(l);
                 vector<int> result;
                 for (int c : order) {
@@ -2267,6 +2413,39 @@ namespace label_order_finder {
                 order = complete(merged);
             }
         }
+        /*
+          Step-optimal chains: under the current order, replace every chain by
+          a plan of its abstraction with the fewest steps (sweeps), if that has
+          fewer steps than the chain; merge again; repeat.
+        */
+        int stepopt_changed = 0;
+        for (int round = 0; round < step_optimal_rounds && !deadline.passed(); round++) {
+            vector<int> pos(num_labels);
+            for (size_t i = 0; i < order.size(); i++) pos[order[i]] = i;
+            bool changed = false;
+            for (auto &c : chains) {
+                if (c.factors.empty() || deadline.passed()) continue;
+                vector<vector<char>> gs(c.factors.size());
+                for (size_t i = 0; i < c.factors.size(); i++) {
+                    const TransitionSystem &ts = task.get_ts(c.factors[i]);
+                    if (!ts.is_goal_relevant()) continue;
+                    gs[i].assign(ts.get_size(), 0);
+                    for (int s = 0; s < ts.get_size(); s++) gs[i][s] = ts.is_goal_state(s);
+                }
+                vector<int> plan;
+                const int steps = product_sweep(task, c.factors, moving, max_states, gs, pos, plan);
+                const vector<int> &cur = c.alternatives[c.selected];
+                const long cur_steps = cur.empty() ? 0 : 1 + breaks_under(cur, pos);
+                if (steps >= 0 && steps < cur_steps) {
+                    c.alternatives[c.selected] = plan;
+                    changed = true; stepopt_changed++;
+                }
+            }
+            if (!changed) break;
+            ms = MergeStats();
+            merged = do_merge();
+            order = complete(merged);
+        }
         long leftover_moves = 0;
         int uncovered_pair_factors = 0;
         if (pair_scope == 1 && pair_uncovered) {
@@ -2305,6 +2484,7 @@ namespace label_order_finder {
             if (!moving[f].empty()) { factors_with_moves++; if (covered[f]) factors_covered++; }
         const double total_time = chrono::duration<double>(chrono::steady_clock::now() - start).count();
         deadline.active = false;
+        cout << "GOALCHAINS stepopt_changed " << stepopt_changed << endl;
         cout << "GOALCHAINS goal_factors " << goal_factors << " chains " << chains.size()
              << " chain_labels " << ms.chain_labels << " distinct " << merged.size()
              << " mean_product_factors " << (chains.empty() ? 0.0 : double(product_factors) / chains.size())
@@ -2346,6 +2526,12 @@ namespace label_order_finder {
         parser.document_synopsis("goal chains", "");
         parser.add_option<int>("max_states",
             "reachable-state cap per product; ancestors are dropped weakest first above it", "50000");
+        parser.add_option<int>("step_optimal_rounds",
+            "rounds replacing each chain by a plan of its abstraction with the fewest steps under the current order",
+            "0");
+        parser.add_option<bool>("dedup_product_labels",
+            "merge labels that act identically on a product in the abstract-plan searches (same plans, faster)",
+            "true");
         parser.add_option<int>("exact_max_size",
             "components with at most this many labels are ordered by exact MaxSAT", "150");
         parser.add_option<int>("exact_conflicts", "kissat conflict limit per MaxSAT call", "200000");
@@ -2376,6 +2562,9 @@ namespace label_order_finder {
         parser.add_option<bool>("leftover_layer",
             "insert leftover labels between the chain labels by relaxed-reachability layer "
             "instead of appending them", "false");
+        parser.add_option<bool>("leftover_hadd",
+            "with leftover_layer: use the h^add cost of a label's precondition (unit costs) instead of its "
+            "relaxed-reachability layer", "false");
         parser.add_option<int>("state_budget",
             "product states the searches beyond the default may explore: goal chains with "
             "ancestor_depth > 1, subgoal chains and pair chains, in that order of generation. "

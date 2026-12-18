@@ -26,6 +26,8 @@ namespace label_order_finder {
       number of non-empty layers to *num_layers if given.
     */
     std::vector<int> relaxed_layers(const task_representation::FTSTask &fts_task, int *num_layers = nullptr);
+    // h^add of every label's precondition (unit costs); numeric_limits<long long>::max() / 4 if never applicable
+    std::vector<long long> relaxed_hadd_costs(const task_representation::FTSTask &fts_task);
 
     class LabelOrderFinder {
     public:
@@ -93,6 +95,7 @@ namespace label_order_finder {
       made it applicable.
     */
     class LabelOrderFinderRelaxed : public LabelOrderFinder{
+        bool hadd;
         public:
         LabelOrderFinderRelaxed(const options::Options &opts);
         std::vector<int> find_order(const task_representation::FTSTask &fts_task) override;
@@ -157,6 +160,7 @@ namespace label_order_finder {
     class LabelOrderFinderGoalChains : public LabelOrderFinder{
         int max_states;
         int exact_max_size;
+        int step_optimal_rounds;
         int exact_conflicts;
         double exact_time_limit;
         int exact_max_calls;
@@ -169,6 +173,7 @@ namespace label_order_finder {
         int selection_rounds;
         bool leftover_support;
         bool leftover_layer;
+        bool leftover_hadd;
         int goal_pairs;
         int state_budget;
         bool all_plans;
