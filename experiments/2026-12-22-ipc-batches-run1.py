@@ -30,7 +30,7 @@ DIR = os.path.dirname(os.path.abspath(__file__))
 SCRIPT_NAME = os.path.splitext(os.path.basename(__file__))[0]
 BENCHMARKS_DIR = os.environ["DOWNWARD_BENCHMARKS"]
 #BENCHMARKS_FTS_DIR = os.environ["FTS_BENCHMARKS"]
-REVISION = "aaadd3a8426339aeea5eb278e739099542568085"
+REVISION = "a44f45983b57284645892b2c5d8a9e38e7712516"
 REVISIONS = [REVISION]
 
 
