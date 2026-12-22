@@ -570,6 +570,9 @@ fast_downward_plugin(
         sat/full_transitions_encoding
         sat/split_transitions_encoding
         sat/micro_steps_encoding
+        sat/batches
+        sat/batch_step_encoder
+        sat/batched_micro_steps_encoding
         #sat/bdd_encoding
 		sat/length_strategy
 		sat/fts_matrix
